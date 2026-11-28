@@ -31,7 +31,7 @@ static const Keyword keywords[] = {
     {"func", TOK_FUNC}, {"result", TOK_RESULT}, {"return", TOK_RETURN},
     {"use", TOK_USE},
     {"try", TOK_TRY}, {"catch", TOK_CATCH},
-    {"ask", TOK_ASK}, {"assert", TOK_ASSERT},
+    {"ask", TOK_ASK}, {"assert", TOK_ASSERT}, {"error", TOK_ERRORSTMT},
     {"equals", TOK_EQUALS}, {"is", TOK_IS}, {"isnt", TOK_ISNT},
     {"above", TOK_ABOVE}, {"below", TOK_BELOW},
     {"atleast", TOK_ATLEAST}, {"atmost", TOK_ATMOST},
@@ -184,12 +184,18 @@ void lexer_tokenize(Lexer *lex) {
                 break;
             case '<':
                 if (src[i+1] == '=') { lexer_add(lex, TOK_LTE, "<=", line, col); i++; col++; }
+                else if (src[i+1] == '<') { lexer_add(lex, TOK_SHL, "<<", line, col); i++; col++; }
                 else lexer_add(lex, TOK_LT, "<", line, col);
                 break;
             case '>':
                 if (src[i+1] == '=') { lexer_add(lex, TOK_GTE, ">=", line, col); i++; col++; }
+                else if (src[i+1] == '>') { lexer_add(lex, TOK_SHR, ">>", line, col); i++; col++; }
                 else lexer_add(lex, TOK_GT, ">", line, col);
                 break;
+            case '&': lexer_add(lex, TOK_BAND, "&", line, col); break;
+            case '|': lexer_add(lex, TOK_BOR, "|", line, col); break;
+            case '^': lexer_add(lex, TOK_BXOR, "^", line, col); break;
+            case '~': lexer_add(lex, TOK_BNOT, "~", line, col); break;
             default:
                 fprintf(stderr, "%s:%d:%d: warning: unexpected character '%c'\n",
                         lex->filename, line, col, src[i]);
@@ -267,6 +273,7 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_CATCH: return "catch";
         case TOK_ASK: return "ask";
         case TOK_ASSERT: return "assert";
+        case TOK_ERRORSTMT: return "error";
         case TOK_PLUS: return "+";
         case TOK_MINUS: return "-";
         case TOK_STAR: return "*";

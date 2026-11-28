@@ -9,6 +9,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
+#include <setjmp.h>
 
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN
@@ -241,6 +242,42 @@ int64_t *seven_arr_slice(int64_t *arr, int64_t start, int64_t end) {
     return r;
 }
 
+int64_t *seven_arr_step(int64_t *arr, int64_t step) {
+    int64_t *r = seven_arr_new();
+    if (!arr || step <= 0) return r;
+    for (int64_t i = 0; i < arr[0]; i += step)
+        seven_arr_push(r, arr[2 + i]);
+    return r;
+}
+
+char *seven_str_repeat(const char *s, int64_t n) {
+    if (!s || n <= 0) return seven_str_new("");
+    size_t len = strlen(s);
+    char *r = (char *)malloc(len * n + 1);
+    if (!r) return seven_str_new("");
+    for (int64_t i = 0; i < n; i++)
+        memcpy(r + i * len, s, len);
+    r[len * n] = '\0';
+    return r;
+}
+
+int64_t seven_arr_remove_ret(int64_t *arr, int64_t idx) {
+    if (!arr || arr[0] == 0) return 0;
+    if (idx < 0) idx = arr[0] + idx;
+    if (idx < 0 || idx >= arr[0]) return 0;
+    int64_t removed = arr[2 + idx];
+    for (int64_t i = idx; i < arr[0] - 1; i++)
+        arr[2 + i] = arr[2 + i + 1];
+    arr[0]--;
+    return removed;
+}
+
+int64_t *seven_arr_insert_ret(int64_t *arr, int64_t idx, int64_t val) {
+    if (!arr) arr = seven_arr_new();
+    seven_arr_insert(arr, idx, val);
+    return arr;
+}
+
 int64_t *seven_arr_concat(int64_t *a, int64_t *b) {
     int64_t *r = seven_arr_new();
     if (a) for (int64_t i = 0; i < a[0]; i++) seven_arr_push(r, a[2 + i]);
@@ -279,7 +316,28 @@ char *seven_arr_join(int64_t *arr, const char *sep) {
             memcpy(buf + pos, sep, seplen);
             pos += seplen;
         }
-        pos += snprintf(buf + pos, sizeof(buf) - pos, "%" PRId64, arr[2 + i]);
+        int64_t val = arr[2 + i];
+        // Heuristic: looks like a valid string pointer?
+        int is_string = 0;
+#ifdef _WIN32
+        if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF &&
+            !IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+            const char *s = (const char *)(uintptr_t)val;
+            is_string = 1;
+            for (int k = 0; k < 4 && s[k] != '\0'; k++) {
+                unsigned char c = (unsigned char)s[k];
+                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') {
+                    is_string = 0;
+                    break;
+                }
+            }
+        }
+#endif
+        if (is_string) {
+            pos += snprintf(buf + pos, sizeof(buf) - pos, "%s", (const char *)(uintptr_t)val);
+        } else {
+            pos += snprintf(buf + pos, sizeof(buf) - pos, "%" PRId64, val);
+        }
     }
     buf[pos] = '\0';
     return strdup(buf);
@@ -625,4 +683,172 @@ void seven_show_int(int64_t val) {
 
 void seven_show_str(const char *s) {
     printf("%s\n", s ? s : "");
+}
+
+void seven_show_val(int64_t val) {
+    // Heuristic: if value looks like a valid heap pointer (> 0x10000), try as string
+    if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+            const char *s = (const char *)(uintptr_t)val;
+            // Check first few bytes look like printable ASCII or UTF-8
+            int looks_like_string = 1;
+            for (int i = 0; i < 4 && s[i] != '\0'; i++) {
+                unsigned char c = (unsigned char)s[i];
+                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') {
+                    looks_like_string = 0;
+                    break;
+                }
+            }
+            if (looks_like_string && s[0] != '\0') {
+                printf("%s\n", s);
+                return;
+            }
+        }
+#endif
+    }
+    printf("%" PRId64 "\n", val);
+}
+
+// ---- Try/Catch support ----
+
+#define MAX_TRY_DEPTH 32
+static jmp_buf try_stack[MAX_TRY_DEPTH];
+static int try_depth = 0;
+static char last_error[256] = "";
+
+jmp_buf *seven_try_enter(void) {
+    if (try_depth >= MAX_TRY_DEPTH) return NULL;
+    return &try_stack[try_depth++];
+}
+
+void seven_try_leave(void) {
+    if (try_depth > 0) try_depth--;
+}
+
+void seven_throw(const char *msg) {
+    if (try_depth > 0) {
+        strncpy(last_error, msg ? msg : "error", sizeof(last_error) - 1);
+        last_error[sizeof(last_error) - 1] = '\0';
+        try_depth--;
+        longjmp(try_stack[try_depth], 1);
+    }
+    fprintf(stderr, "Unhandled error: %s\n", msg ? msg : "error");
+    exit(1);
+}
+
+const char *seven_get_error(void) {
+    return last_error;
+}
+
+int seven_has_try(void) {
+    return try_depth > 0;
+}
+
+// ---- Missing math builtins ----
+
+int64_t seven_min(int64_t a, int64_t b) {
+    return a < b ? a : b;
+}
+
+int64_t seven_max(int64_t a, int64_t b) {
+    return a > b ? a : b;
+}
+
+int64_t seven_sqrt(int64_t n) {
+    if (n <= 0) return 0;
+    int64_t x = n, y = (x + 1) / 2;
+    while (y < x) { x = y; y = (x + n / x) / 2; }
+    return x;
+}
+
+int64_t seven_random(int64_t lo, int64_t hi) {
+    static int seeded = 0;
+    if (!seeded) { srand((unsigned)time(NULL)); seeded = 1; }
+    if (hi <= lo) return lo;
+    return lo + (int64_t)(rand() % (hi - lo + 1));
+}
+
+// ---- Missing string methods ----
+
+int64_t seven_str_startswith(const char *s, const char *prefix) {
+    if (!s || !prefix) return 0;
+    size_t plen = strlen(prefix);
+    return strncmp(s, prefix, plen) == 0 ? 1 : 0;
+}
+
+int64_t seven_str_endswith(const char *s, const char *suffix) {
+    if (!s || !suffix) return 0;
+    size_t slen = strlen(s), xlen = strlen(suffix);
+    if (xlen > slen) return 0;
+    return strcmp(s + slen - xlen, suffix) == 0 ? 1 : 0;
+}
+
+int64_t *seven_str_split(const char *s, const char *delim) {
+    int64_t *arr = seven_arr_new();
+    if (!s || !delim || !*delim) {
+        seven_arr_push(arr, (int64_t)(intptr_t)strdup(s ? s : ""));
+        return arr;
+    }
+    char *copy = strdup(s);
+    size_t dlen = strlen(delim);
+    char *p = copy;
+    while (1) {
+        char *found = strstr(p, delim);
+        if (!found) {
+            seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+            break;
+        }
+        *found = '\0';
+        seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+        p = found + dlen;
+    }
+    free(copy);
+    return arr;
+}
+
+// ---- type() ----
+
+const char *seven_type(int64_t val, int kind) {
+    switch (kind) {
+        case 0: return "integer";
+        case 1: return "string";
+        case 2: return "array";
+        case 3: return "dict";
+        case 4: return "object";
+        default: return "unknown";
+    }
+}
+
+// ---- args() ----
+
+static int s_argc = 0;
+static char **s_argv = NULL;
+
+void seven_set_args(int argc, char **argv) {
+    s_argc = argc;
+    s_argv = argv;
+}
+
+int64_t *seven_args(void) {
+    int64_t *arr = seven_arr_new();
+    for (int i = 0; i < s_argc; i++)
+        seven_arr_push(arr, (int64_t)(intptr_t)strdup(s_argv[i]));
+    return arr;
+}
+
+// ---- lines() ----
+
+int64_t *seven_lines(const char *path) {
+    int64_t *arr = seven_arr_new();
+    FILE *f = fopen(path, "r");
+    if (!f) return arr;
+    char buf[4096];
+    while (fgets(buf, sizeof(buf), f)) {
+        size_t len = strlen(buf);
+        if (len > 0 && buf[len - 1] == '\n') buf[len - 1] = '\0';
+        seven_arr_push(arr, (int64_t)(intptr_t)strdup(buf));
+    }
+    fclose(f);
+    return arr;
 }

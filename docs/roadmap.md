@@ -225,10 +225,35 @@
 - [x] Portable format specifiers (`PRId64`/`PRIx64`) for MSVC compatibility
 - [x] Windows path handling (backslash + forward slash)
 
-### 14b — Future
+### 14b — Cross-Compilation (COMPLETE)
+- [x] `--target <triple>` flag for LLVM IR target triple
+- [x] WASM target (`--target wasm32` → `wasm32-unknown-unknown`)
+- [x] Target-aware output extension (`.exe` for Windows targets, `.wasm` for wasm)
+- [x] Target-aware IR generation verified for `wasm32`
+
+### 14c — Future
 - [ ] macOS native builds (Apple Silicon + x86_64)
 - [ ] Linux ARM64 builds
 - [ ] Package manager integration (winget, brew, apt)
+
+## Phase 15 — LLVM Backend Feature Completion (COMPLETE)
+**Goal:** Fill feature gaps in LLVM backend to match NASM backend
+
+- [x] Try/catch with setjmp/longjmp (MSVC 2-arg `_setjmp` fix)
+- [x] `error "msg"` throw statement (TOK_ERRORSTMT)
+- [x] `or if` elif syntax
+- [x] Variadic functions (`many` keyword) — packs args into array at call site
+- [x] Bitwise operators as both keywords (`band`/`bor`/`bxor`) AND symbols (`&`/`|`/`^`/`~`/`<<`/`>>`)
+- [x] Function-call array builtins: `sort`, `reverse`, `unique`, `slice`, `step`, `push`, `pop`, `insert`, `remove`, `index`
+- [x] String methods: `.startswith`, `.endswith`, `.split`, `.equals`, `.index`, `.repeat`
+- [x] String literal method dispatch (`"ab".repeat(3)`)
+- [x] Math builtins: `min`, `max`, `sqrt`, `random`
+- [x] Default parameter values (int and string literals)
+- [x] Function-local variable scoping (prevents cross-function alloca references)
+- [x] Runtime auto-detection in `show` (strings vs integers)
+- [x] Keyword tokens usable as variable names (`result`, `push`, `pop`)
+- [x] Runtime: `repeat`, `step`, `remove_ret`, `insert_ret` helpers
+- [x] 29/29 core tests passing (vars, math, if, func, loops, string, array, OOP, bitwise, try/catch, or-if, variadic, assertions, natural mode)
 
 ---
 

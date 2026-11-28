@@ -37,6 +37,7 @@ typedef enum {
     TOK_CATCH,        // catch
     TOK_ASK,          // ask
     TOK_ASSERT,       // assert
+    TOK_ERRORSTMT,    // error (throw)
 
     // Operators
     TOK_PLUS,         // +

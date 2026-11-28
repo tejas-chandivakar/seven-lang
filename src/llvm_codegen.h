@@ -30,6 +30,10 @@ typedef struct {
     char *name;
     LLVMValueRef func;
     int param_count;
+    int default_start;        // index of first param with a default (-1 = none)
+    char *default_strs[16];   // string literal defaults (NULL if int)
+    long default_ints[16];    // integer literal defaults
+    int default_is_str[16];   // 1 if string, 0 if int
 } FuncInfo;
 
 typedef struct {
@@ -64,6 +68,7 @@ typedef struct {
     // Variables
     VarInfo vars[MAX_VARS];
     int var_count;
+    int scope_start;  // lower bound of current function scope (0 = global)
 
     // Functions
     FuncInfo funcs[MAX_FUNCS];

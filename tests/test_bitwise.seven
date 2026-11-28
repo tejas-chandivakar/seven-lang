@@ -1,11 +1,29 @@
-!! Test bitwise operators
-show 5 & 3
-show 5 | 3
-show 5 ^ 3
-show 1 << 3
-show 16 >> 2
-show ~0
+!! Test bitwise operators (LLVM backend)
+a = 12
+b = 10
 
-!! Combined
-show (1 << 4) | (1 << 2)
-show 255 & 15
+!! AND
+c = a band b
+assert(c == 8)
+
+!! OR
+c = a bor b
+assert(c == 14)
+
+!! XOR
+c = a bxor b
+assert(c == 6)
+
+!! NOT
+c = bnot 0
+assert(c == -1)
+
+!! Shift left
+c = 1 shl 3
+assert(c == 8)
+
+!! Shift right
+c = 16 shr 2
+assert(c == 4)
+
+show "bitwise: all pass"

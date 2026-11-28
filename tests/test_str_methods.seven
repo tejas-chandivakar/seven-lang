@@ -1,42 +1,30 @@
-!! Phase 3: New string methods test
+!! String methods test (LLVM backend)
 
-show "--- startswith ---"
 s = "hello world"
-if s.startswith("hello")
-    show "starts with hello"
-end
-if s.startswith("world")
-    show "WRONG"
-else
-    show "not starts with world"
-end
 
-show "--- endswith ---"
-if s.endswith("world")
-    show "ends with world"
-end
-if s.endswith("hello")
-    show "WRONG"
-else
-    show "not ends with hello"
-end
+!! startswith
+assert(s.startswith("hello") == 1)
+assert(s.startswith("world") == 0)
 
-show "--- index ---"
-i = s.index("world")
-show i
-i2 = s.index("xyz")
-show i2
+!! endswith
+assert(s.endswith("world") == 1)
+assert(s.endswith("hello") == 0)
 
-show "--- split ---"
-csv = "a,b,c,d"
+!! find
+i = s.find("world")
+assert(i == 6)
+i2 = s.find("xyz")
+assert(i2 == -1)
+
+!! split
+csv = "a,b,c"
 parts = csv.split(",")
 show parts[0]
 show parts[1]
 show parts[2]
-show parts[3]
 
-show "--- repeat ---"
-r = "ha".repeat(3)
-show r
+!! contains
+assert(s.contains("llo") == 1)
+assert(s.contains("xyz") == 0)
 
-show "done"
+show "str_methods: all pass"

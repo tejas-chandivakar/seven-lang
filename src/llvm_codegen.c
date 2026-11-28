@@ -30,16 +30,22 @@ static LLVMValueRef rt_arr_get, rt_arr_set, rt_arr_sort, rt_arr_reverse;
 static LLVMValueRef rt_arr_join, rt_arr_range, rt_arr_find, rt_arr_unique;
 static LLVMValueRef rt_arr_fill, rt_arr_slice, rt_arr_concat;
 static LLVMValueRef rt_arr_insert, rt_arr_remove;
+static LLVMValueRef rt_arr_step, rt_str_repeat, rt_arr_remove_ret, rt_arr_insert_ret;
 static LLVMValueRef rt_pow, rt_clamp, rt_sign, rt_gcd;
 static LLVMValueRef rt_sum, rt_avg, rt_abs_val;
 static LLVMValueRef rt_hex, rt_bin, rt_bool_fn, rt_number;
 static LLVMValueRef rt_file_exists, rt_file_write, rt_file_read;
 static LLVMValueRef rt_file_append, rt_file_delete;
 static LLVMValueRef rt_time, rt_clock_ns, rt_sleep_fn, rt_env, rt_system_fn;
-static LLVMValueRef rt_ask, rt_show_int, rt_show_str;
+static LLVMValueRef rt_ask, rt_show_int, rt_show_str, rt_show_val;
 static LLVMValueRef rt_dict_new, rt_dict_len, rt_dict_set, rt_dict_get;
 static LLVMValueRef rt_dict_has, rt_dict_remove, rt_dict_keys, rt_dict_values;
 static LLVMValueRef rt_dict_merge, rt_dict_to_str;
+static LLVMValueRef rt_min, rt_max, rt_sqrt, rt_random;
+static LLVMValueRef rt_try_enter, rt_try_leave, rt_throw, rt_get_error;
+static LLVMValueRef fn_setjmp;
+static LLVMValueRef rt_str_startswith, rt_str_endswith, rt_str_split;
+static LLVMValueRef rt_type, rt_args, rt_lines;
 
 // ---- Forward declarations ----
 static void compile_statement(SevenModule *mod);
@@ -66,6 +72,8 @@ static void compile_append_file(SevenModule *mod);
 static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name);
 static LLVMValueRef compile_array_literal(SevenModule *mod);
 static LLVMValueRef compile_dict_literal(SevenModule *mod);
+static void compile_try_catch(SevenModule *mod);
+static void compile_use(SevenModule *mod);
 static void compile_class_def(SevenModule *mod);
 static ClassInfo *find_class(SevenModule *mod, const char *name);
 static MethodInfo *find_method(SevenModule *mod, ClassInfo *cls, const char *name);
@@ -78,10 +86,15 @@ static void skip_newlines(SevenModule *mod) {
 
 // ---- Variable management ----
 static VarInfo *find_var(SevenModule *mod, const char *name) {
-    for (int i = mod->var_count - 1; i >= 0; i--) {
+    // Search current scope first (allows shadowing globals in functions)
+    for (int i = mod->var_count - 1; i >= mod->scope_start; i--) {
         if (strcmp(mod->vars[i].name, name) == 0)
             return &mod->vars[i];
     }
+    // If in a function, also consult global scope ONLY for non-function-local vars
+    // (We keep this simple: only search current scope — globals referenced by funcs
+    //  are typically stdlib-ish. Variable name collisions with globals get shadowed.)
+    if (mod->scope_start == 0) return NULL;
     return NULL;
 }
 
@@ -206,6 +219,10 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_arr_concat, "seven_arr_concat", i8ptr, 2, i8ptr, i8ptr);
     FN(rt_arr_insert, "seven_arr_insert", v, 3, i8ptr, i64, i64);
     FN(rt_arr_remove, "seven_arr_remove", v, 2, i8ptr, i64);
+    FN(rt_arr_step, "seven_arr_step", i8ptr, 2, i8ptr, i64);
+    FN(rt_str_repeat, "seven_str_repeat", i8ptr, 2, i8ptr, i64);
+    FN(rt_arr_remove_ret, "seven_arr_remove_ret", i64, 2, i8ptr, i64);
+    FN(rt_arr_insert_ret, "seven_arr_insert_ret", i8ptr, 3, i8ptr, i64, i64);
 
     // Math
     FN(rt_pow, "seven_pow", i64, 2, i64, i64);
@@ -240,6 +257,7 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_ask, "seven_ask", i8ptr, 1, i8ptr);
     FN(rt_show_int, "seven_show_int", v, 1, i64);
     FN(rt_show_str, "seven_show_str", v, 1, i8ptr);
+    FN(rt_show_val, "seven_show_val", v, 1, i64);
 
     // Dictionary
     FN0(rt_dict_new, "seven_dict_new", i8ptr);
@@ -252,6 +270,30 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_dict_values, "seven_dict_values", i8ptr, 1, i8ptr);
     FN(rt_dict_merge, "seven_dict_merge", i8ptr, 2, i8ptr, i8ptr);
     FN(rt_dict_to_str, "seven_dict_to_str", i8ptr, 1, i8ptr);
+
+    // Try/Catch
+    FN0(rt_try_enter, "seven_try_enter", i8ptr);
+    FN0(rt_try_leave, "seven_try_leave", v);
+    FN(rt_throw, "seven_throw", v, 1, i8ptr);
+    FN0(rt_get_error, "seven_get_error", i8ptr);
+    // setjmp takes jmp_buf* (ptr) and returns int
+    FN(fn_setjmp, "_setjmp", i32, 2, i8ptr, i8ptr);
+
+    // New math
+    FN(rt_min, "seven_min", i64, 2, i64, i64);
+    FN(rt_max, "seven_max", i64, 2, i64, i64);
+    FN(rt_sqrt, "seven_sqrt", i64, 1, i64);
+    FN(rt_random, "seven_random", i64, 2, i64, i64);
+
+    // New string methods
+    FN(rt_str_startswith, "seven_str_startswith", i64, 2, i8ptr, i8ptr);
+    FN(rt_str_endswith, "seven_str_endswith", i64, 2, i8ptr, i8ptr);
+    FN(rt_str_split, "seven_str_split", i8ptr, 2, i8ptr, i8ptr);
+
+    // type, args, lines
+    FN(rt_type, "seven_type", i8ptr, 2, i64, i32);
+    FN0(rt_args, "seven_args", i8ptr);
+    FN(rt_lines, "seven_lines", i8ptr, 1, i8ptr);
 
     #undef FN
     #undef FN0
@@ -349,9 +391,73 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                             result = sval;
                     }
                 }
-                return result ? result : LLVMBuildGlobalStringPtr(mod->builder, "", "empty");
+                LLVMValueRef sptr = result ? result : LLVMBuildGlobalStringPtr(mod->builder, "", "empty");
+                // Handle string literal method call: "...".method(args)
+                if (lexer_peek(mod->lex)->type == TOK_DOT) {
+                    lexer_next(mod->lex); // skip .
+                    Token *mt = lexer_next(mod->lex);
+                    const char *mname = mt->value;
+                    lexer_expect(mod->lex, TOK_LPAREN);
+                    LLVMTypeRef pt2 = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMTypeRef i642 = LLVMInt64TypeInContext(mod->ctx);
+                    if (strcmp(mname, "repeat") == 0) {
+                        LLVMValueRef a1 = compile_expr(mod);
+                        lexer_expect(mod->lex, TOK_RPAREN);
+                        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2, i642}, 2, 0), rt_str_repeat, (LLVMValueRef[]){sptr, val_to_i64(mod, a1)}, 2, "rep");
+                    }
+                    if (strcmp(mname, "upper") == 0) {
+                        lexer_expect(mod->lex, TOK_RPAREN);
+                        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_upper, (LLVMValueRef[]){sptr}, 1, "up");
+                    }
+                    if (strcmp(mname, "lower") == 0) {
+                        lexer_expect(mod->lex, TOK_RPAREN);
+                        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_lower, (LLVMValueRef[]){sptr}, 1, "lo");
+                    }
+                    if (strcmp(mname, "trim") == 0) {
+                        lexer_expect(mod->lex, TOK_RPAREN);
+                        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_trim, (LLVMValueRef[]){sptr}, 1, "tr");
+                    }
+                    if (strcmp(mname, "len") == 0) {
+                        lexer_expect(mod->lex, TOK_RPAREN);
+                        return LLVMBuildCall2(mod->builder, LLVMFunctionType(i642, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_len, (LLVMValueRef[]){sptr}, 1, "ln");
+                    }
+                    fprintf(stderr, "error: unknown string method '%s'\n", mname);
+                }
+                return sptr;
             }
-            return LLVMBuildGlobalStringPtr(mod->builder, sv, "str");
+            LLVMValueRef sptr = LLVMBuildGlobalStringPtr(mod->builder, sv, "str");
+            // Same string-literal method dispatch for plain strings
+            if (lexer_peek(mod->lex)->type == TOK_DOT) {
+                lexer_next(mod->lex);
+                Token *mt = lexer_next(mod->lex);
+                const char *mname = mt->value;
+                lexer_expect(mod->lex, TOK_LPAREN);
+                LLVMTypeRef pt2 = LLVMPointerTypeInContext(mod->ctx, 0);
+                LLVMTypeRef i642 = LLVMInt64TypeInContext(mod->ctx);
+                if (strcmp(mname, "repeat") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2, i642}, 2, 0), rt_str_repeat, (LLVMValueRef[]){sptr, val_to_i64(mod, a1)}, 2, "rep");
+                }
+                if (strcmp(mname, "upper") == 0) {
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_upper, (LLVMValueRef[]){sptr}, 1, "up");
+                }
+                if (strcmp(mname, "lower") == 0) {
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_lower, (LLVMValueRef[]){sptr}, 1, "lo");
+                }
+                if (strcmp(mname, "trim") == 0) {
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt2, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_trim, (LLVMValueRef[]){sptr}, 1, "tr");
+                }
+                if (strcmp(mname, "len") == 0) {
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(i642, (LLVMTypeRef[]){pt2}, 1, 0), rt_str_len, (LLVMValueRef[]){sptr}, 1, "ln");
+                }
+                fprintf(stderr, "error: unknown string method '%s'\n", mname);
+            }
+            return sptr;
         }
 
         case TOK_TRUE: {
@@ -368,6 +474,9 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
         case TOK_FROM:
         case TOK_AT:
         case TOK_TIMES:
+        case TOK_RESULT:
+        case TOK_PUSH:
+        case TOK_POP:
         case TOK_IDENT: {
             lexer_next(mod->lex);
             const char *name = t->value;
@@ -575,6 +684,43 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
                     LLVMValueRef args[] = { obj, val_to_i64(mod, a1) };
                     return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, i64}, 2, 0), rt_str_char_at, args, 2, "char_at");
+                } else if (strcmp(mname, "startswith") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMValueRef args[] = { obj, a1 };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMInt64TypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0), rt_str_startswith, args, 2, "sw");
+                } else if (strcmp(mname, "endswith") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMValueRef args[] = { obj, a1 };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMInt64TypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0), rt_str_endswith, args, 2, "ew");
+                } else if (strcmp(mname, "split") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMValueRef args[] = { obj, a1 };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, pt}, 2, 0), rt_str_split, args, 2, "split");
+                } else if (strcmp(mname, "equals") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMValueRef args[] = { obj, a1 };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMInt64TypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0), rt_str_equal, args, 2, "eq");
+                } else if (strcmp(mname, "index") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMValueRef args[] = { obj, a1 };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMInt64TypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0), rt_str_find, args, 2, "idx");
+                } else if (strcmp(mname, "repeat") == 0) {
+                    LLVMValueRef a1 = compile_expr(mod);
+                    lexer_expect(mod->lex, TOK_RPAREN);
+                    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+                    LLVMTypeRef i64t = LLVMInt64TypeInContext(mod->ctx);
+                    LLVMValueRef args[] = { obj, val_to_i64(mod, a1) };
+                    return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, i64t}, 2, 0), rt_str_repeat, args, 2, "rep");
                 } else {
                     // Try class method dispatch: obj.method(args)
                     if (v->is_string == 4 || v->is_string == 3) {
@@ -685,6 +831,12 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             return LLVMBuildZExt(mod->builder, cmp, LLVMInt64TypeInContext(mod->ctx), "not_ext");
         }
 
+        case TOK_BNOT: {
+            lexer_next(mod->lex);
+            LLVMValueRef val = compile_primary(mod);
+            return LLVMBuildNot(mod->builder, val, "bnot");
+        }
+
         case TOK_MINUS: {
             lexer_next(mod->lex);
             LLVMValueRef val = compile_primary(mod);
@@ -756,8 +908,40 @@ static LLVMValueRef compile_additive(SevenModule *mod) {
     return left;
 }
 
-static LLVMValueRef compile_comparison(SevenModule *mod) {
+static LLVMValueRef compile_bitwise(SevenModule *mod) {
     LLVMValueRef left = compile_additive(mod);
+
+    while (1) {
+        Token *t = lexer_peek(mod->lex);
+        if (t->type == TOK_BAND) {
+            lexer_next(mod->lex);
+            LLVMValueRef right = compile_additive(mod);
+            left = LLVMBuildAnd(mod->builder, left, right, "band");
+        } else if (t->type == TOK_BOR) {
+            lexer_next(mod->lex);
+            LLVMValueRef right = compile_additive(mod);
+            left = LLVMBuildOr(mod->builder, left, right, "bor");
+        } else if (t->type == TOK_BXOR) {
+            lexer_next(mod->lex);
+            LLVMValueRef right = compile_additive(mod);
+            left = LLVMBuildXor(mod->builder, left, right, "bxor");
+        } else if (t->type == TOK_SHL) {
+            lexer_next(mod->lex);
+            LLVMValueRef right = compile_additive(mod);
+            left = LLVMBuildShl(mod->builder, left, right, "shl");
+        } else if (t->type == TOK_SHR) {
+            lexer_next(mod->lex);
+            LLVMValueRef right = compile_additive(mod);
+            left = LLVMBuildAShr(mod->builder, left, right, "shr");
+        } else {
+            break;
+        }
+    }
+    return left;
+}
+
+static LLVMValueRef compile_comparison(SevenModule *mod) {
+    LLVMValueRef left = compile_bitwise(mod);
 
     Token *t = lexer_peek(mod->lex);
     LLVMIntPredicate pred;
@@ -782,7 +966,7 @@ static LLVMValueRef compile_comparison(SevenModule *mod) {
 
     if (is_cmp) {
         lexer_next(mod->lex);
-        LLVMValueRef right = compile_additive(mod);
+        LLVMValueRef right = compile_bitwise(mod);
         if ((pred == LLVMIntEQ || pred == LLVMIntNE) && (is_ptr_val(left) || is_ptr_val(right))) {
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMValueRef args[] = { left, right };
@@ -858,7 +1042,7 @@ static void compile_show(SevenModule *mod) {
             LLVMBuildCall2(mod->builder,
                 LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx),
                     (LLVMTypeRef[]){ LLVMInt64TypeInContext(mod->ctx) }, 1, 0),
-                rt_show_int, args, 1, "");
+                rt_show_val, args, 1, "");
         }
     }
 }
@@ -992,7 +1176,12 @@ static void compile_assignment(SevenModule *mod) {
             const char *fn = lexer_peek(mod->lex)->value;
             if (strcmp(fn, "range") == 0 || strcmp(fn, "fill") == 0 ||
                 strcmp(fn, "unique") == 0 || strcmp(fn, "sort") == 0 ||
-                strcmp(fn, "keys") == 0 || strcmp(fn, "values") == 0)
+                strcmp(fn, "keys") == 0 || strcmp(fn, "values") == 0 ||
+                strcmp(fn, "concat") == 0 || strcmp(fn, "slice") == 0 ||
+                strcmp(fn, "step") == 0 || strcmp(fn, "reverse") == 0 ||
+                strcmp(fn, "split") == 0 || strcmp(fn, "lines") == 0 ||
+                strcmp(fn, "args") == 0 || strcmp(fn, "insert") == 0 ||
+                strcmp(fn, "push") == 0)
                 rhs_is_array = 1;
             if (strcmp(fn, "merge") == 0)
                 rhs_is_dict = 1;
@@ -1038,6 +1227,10 @@ static void compile_if(SevenModule *mod) {
         Token *t = lexer_peek(mod->lex);
         if (t->type == TOK_END || t->type == TOK_ELSE || t->type == TOK_ELIF || t->type == TOK_EOF)
             break;
+        // "or if" = elif
+        if (t->type == TOK_OR && mod->lex->pos + 1 < mod->lex->count &&
+            mod->lex->tokens[mod->lex->pos + 1].type == TOK_IF)
+            break;
         compile_statement(mod);
         skip_newlines(mod);
     }
@@ -1047,7 +1240,14 @@ static void compile_if(SevenModule *mod) {
 
     Token *t = lexer_peek(mod->lex);
 
-    if (t->type == TOK_ELIF) {
+    // "or if" → treat as elif
+    if (t->type == TOK_OR && mod->lex->pos + 1 < mod->lex->count &&
+        mod->lex->tokens[mod->lex->pos + 1].type == TOK_IF) {
+        lexer_next(mod->lex); // skip 'or'
+        t = lexer_peek(mod->lex); // now pointing at 'if'
+    }
+
+    if (t->type == TOK_ELIF || t->type == TOK_IF) {
         LLVMAppendExistingBasicBlock(mod->current_func, else_bb);
         LLVMPositionBuilderAtEnd(mod->builder, else_bb);
         compile_if(mod); // recursive — elif is just nested if
@@ -1107,12 +1307,13 @@ static void compile_while(SevenModule *mod) {
 
     while (1) {
         Token *t = lexer_peek(mod->lex);
-        if (t->type == TOK_DONE || t->type == TOK_EOF) break;
+        if (t->type == TOK_DONE || t->type == TOK_END || t->type == TOK_EOF) break;
         compile_statement(mod);
         skip_newlines(mod);
     }
 
-    lexer_expect(mod->lex, TOK_DONE);
+    if (lexer_peek(mod->lex)->type == TOK_DONE || lexer_peek(mod->lex)->type == TOK_END)
+        lexer_next(mod->lex);
 
     if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder)))
         LLVMBuildBr(mod->builder, cond_bb);
@@ -1203,45 +1404,117 @@ static void compile_func_def(SevenModule *mod) {
     // Collect parameter names (keywords allowed as param names too)
     char *params[32];
     int param_count = 0;
+    int is_variadic = 0;
+    int default_start = -1;
+    char *default_strs[16] = {0};
+    long default_ints[16] = {0};
+    int default_is_str[16] = {0};
 
     if (lexer_peek(mod->lex)->type != TOK_RPAREN) {
+        // Check for 'many' keyword
+        if (lexer_peek(mod->lex)->type == TOK_MANY) {
+            lexer_next(mod->lex); // skip 'many'
+            is_variadic = 1;
+        }
         Token *p = lexer_next(mod->lex);
-        params[param_count++] = strdup(p->value);
+        params[param_count] = strdup(p->value);
+        // Check for default value: param = value
+        if (lexer_peek(mod->lex)->type == TOK_ASSIGN) {
+            lexer_next(mod->lex); // skip =
+            Token *dv = lexer_next(mod->lex);
+            if (default_start < 0) default_start = param_count;
+            int d_idx = param_count - (default_start < 0 ? 0 : default_start);
+            if (d_idx < 16) {
+                if (dv->type == TOK_STRING) {
+                    default_is_str[d_idx] = 1;
+                    default_strs[d_idx] = strdup(dv->value ? dv->value : "");
+                } else {
+                    default_is_str[d_idx] = 0;
+                    default_ints[d_idx] = dv->value ? atol(dv->value) : 0;
+                }
+            }
+        }
+        param_count++;
         while (lexer_match(mod->lex, TOK_COMMA)) {
+            if (lexer_peek(mod->lex)->type == TOK_MANY) {
+                lexer_next(mod->lex);
+                is_variadic = 1;
+            }
             p = lexer_next(mod->lex);
-            params[param_count++] = strdup(p->value);
+            params[param_count] = strdup(p->value);
+            if (lexer_peek(mod->lex)->type == TOK_ASSIGN) {
+                lexer_next(mod->lex);
+                Token *dv = lexer_next(mod->lex);
+                if (default_start < 0) default_start = param_count;
+                int d_idx = param_count - default_start;
+                if (d_idx < 16) {
+                    if (dv->type == TOK_STRING) {
+                        default_is_str[d_idx] = 1;
+                        default_strs[d_idx] = strdup(dv->value ? dv->value : "");
+                    } else {
+                        default_is_str[d_idx] = 0;
+                        default_ints[d_idx] = dv->value ? atol(dv->value) : 0;
+                    }
+                }
+            }
+            param_count++;
         }
     }
     lexer_expect(mod->lex, TOK_RPAREN);
 
-    // Create function type: all params i64, returns i64
+    // Create function type
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+
+    int llvm_param_count;
     LLVMTypeRef param_types[32];
-    for (int i = 0; i < param_count; i++) param_types[i] = i64;
-    LLVMTypeRef fn_type = LLVMFunctionType(i64, param_types, param_count, 0);
+    if (is_variadic) {
+        // Variadic: takes a single array (ptr)
+        llvm_param_count = 1;
+        param_types[0] = pt;
+    } else {
+        llvm_param_count = param_count;
+        for (int i = 0; i < param_count; i++) param_types[i] = i64;
+    }
+    LLVMTypeRef fn_type = LLVMFunctionType(i64, param_types, llvm_param_count, 0);
     LLVMValueRef func = LLVMAddFunction(mod->module, name, fn_type);
 
     // Save in function table
     FuncInfo *fi = &mod->funcs[mod->func_count++];
     fi->name = strdup(name);
     fi->func = func;
-    fi->param_count = param_count;
+    fi->param_count = is_variadic ? -1 : param_count; // -1 = variadic
+    fi->default_start = default_start;
+    for (int di = 0; di < 16; di++) {
+        fi->default_strs[di] = default_strs[di];
+        fi->default_ints[di] = default_ints[di];
+        fi->default_is_str[di] = default_is_str[di];
+    }
 
     // Save current state
     LLVMValueRef prev_func = mod->current_func;
     int prev_var_count = mod->var_count;
+    int prev_scope_start = mod->scope_start;
 
     mod->current_func = func;
+    mod->scope_start = mod->var_count; // new function scope starts here
 
     // Create entry block
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(mod->ctx, func, "entry");
     LLVMPositionBuilderAtEnd(mod->builder, entry);
 
     // Create allocas for parameters
-    for (int i = 0; i < param_count; i++) {
-        VarInfo *v = create_var(mod, params[i], 0);
-        LLVMBuildStore(mod->builder, LLVMGetParam(func, i), v->alloca);
-        free(params[i]);
+    if (is_variadic) {
+        // Single param is the array
+        VarInfo *v = create_var(mod, params[0], 2); // 2 = array
+        LLVMBuildStore(mod->builder, LLVMGetParam(func, 0), v->alloca);
+        free(params[0]);
+    } else {
+        for (int i = 0; i < param_count; i++) {
+            VarInfo *v = create_var(mod, params[i], 0);
+            LLVMBuildStore(mod->builder, LLVMGetParam(func, i), v->alloca);
+            free(params[i]);
+        }
     }
 
     // Create 'result' variable
@@ -1271,6 +1544,7 @@ static void compile_func_def(SevenModule *mod) {
     // Restore state
     mod->current_func = prev_func;
     mod->var_count = prev_var_count;
+    mod->scope_start = prev_scope_start;
 
     // Position builder back in main
     LLVMBasicBlockRef main_bb = LLVMGetLastBasicBlock(prev_func);
@@ -1306,15 +1580,50 @@ static void compile_func_call(SevenModule *mod, const char *name) {
     }
 
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
-    LLVMTypeRef param_types[32];
-    for (int i = 0; i < fi->param_count; i++) param_types[i] = i64;
-    LLVMTypeRef fn_type = LLVMFunctionType(i64, param_types, fi->param_count, 0);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
 
-    // Convert pointer args to i64 (user funcs use i64 for everything)
-    for (int i = 0; i < arg_count; i++)
-        args[i] = val_to_i64(mod, args[i]);
+    if (fi->param_count == -1) {
+        // Variadic: pack args into array
+        LLVMValueRef arr = LLVMBuildCall2(mod->builder,
+            LLVMFunctionType(pt, NULL, 0, 0), rt_arr_new, NULL, 0, "vargs");
+        for (int i = 0; i < arg_count; i++) {
+            LLVMValueRef v = val_to_i64(mod, args[i]);
+            LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt, i64}, 2, 0),
+                rt_arr_push, (LLVMValueRef[]){arr, v}, 2, "");
+        }
+        LLVMTypeRef fn_type = LLVMFunctionType(i64, (LLVMTypeRef[]){pt}, 1, 0);
+        LLVMBuildCall2(mod->builder, fn_type, fi->func, (LLVMValueRef[]){arr}, 1, "call");
+    } else {
+        LLVMTypeRef param_types[32];
+        for (int i = 0; i < fi->param_count; i++) param_types[i] = i64;
+        LLVMTypeRef fn_type = LLVMFunctionType(i64, param_types, fi->param_count, 0);
 
-    LLVMBuildCall2(mod->builder, fn_type, fi->func, args, arg_count, "call");
+        // Convert pointer args to i64 (user funcs use i64 for everything)
+        for (int i = 0; i < arg_count; i++)
+            args[i] = val_to_i64(mod, args[i]);
+
+        // Apply default values for missing args
+        if (fi->default_start >= 0 && arg_count < fi->param_count) {
+            for (int i = arg_count; i < fi->param_count; i++) {
+                int d_idx = i - fi->default_start;
+                if (d_idx < 0 || d_idx >= 16) {
+                    args[i] = LLVMConstInt(i64, 0, 0);
+                    continue;
+                }
+                if (fi->default_is_str[d_idx]) {
+                    LLVMValueRef sp = LLVMBuildGlobalStringPtr(mod->builder,
+                        fi->default_strs[d_idx] ? fi->default_strs[d_idx] : "", "defstr");
+                    args[i] = LLVMBuildPtrToInt(mod->builder, sp, i64, "def_i64");
+                } else {
+                    args[i] = LLVMConstInt(i64, fi->default_ints[d_idx], 1);
+                }
+            }
+            arg_count = fi->param_count;
+        }
+
+        LLVMBuildCall2(mod->builder, fn_type, fi->func, args, arg_count, "call");
+    }
 }
 
 static void compile_assert(SevenModule *mod) {
@@ -1507,6 +1816,139 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
         return CALL1(rt_bool_fn, i64, i64, val_to_i64(mod, a));
     }
 
+    // --- Missing math ---
+    if (strcmp(name, "min") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_min, i64, i64, i64, val_to_i64(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "max") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_max, i64, i64, i64, val_to_i64(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "sqrt") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_sqrt, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "random") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_random, i64, i64, i64, val_to_i64(mod, a), val_to_i64(mod, b));
+    }
+
+    // --- Missing string functions ---
+    if (strcmp(name, "startswith") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_startswith, i64, pt, pt, a, b);
+    }
+    if (strcmp(name, "endswith") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_endswith, i64, pt, pt, a, b);
+    }
+    if (strcmp(name, "split") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_split, pt, pt, pt, a, b);
+    }
+    if (strcmp(name, "equals") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_equal, i64, pt, pt, a, b);
+    }
+
+    // --- type() ---
+    if (strcmp(name, "type") == 0) {
+        PARSE_ARGS_START;
+        Token *peek = lexer_peek(mod->lex);
+        int kind = 0; // default: integer
+        if (peek->type == TOK_STRING) kind = 1;
+        else if (peek->type == TOK_LBRACKET) kind = 2;
+        else if (peek->type == TOK_LBRACE) kind = 3;
+        else if (peek->type == TOK_IDENT) {
+            VarInfo *vv = find_var(mod, peek->value);
+            if (vv) kind = vv->is_string;
+        }
+        LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef kind_val = LLVMConstInt(LLVMInt32TypeInContext(mod->ctx), kind, 0);
+        return LLVMBuildCall2(mod->builder,
+            LLVMFunctionType(pt, (LLVMTypeRef[]){i64, LLVMInt32TypeInContext(mod->ctx)}, 2, 0),
+            rt_type, (LLVMValueRef[]){val_to_i64(mod, a), kind_val}, 2, "type");
+    }
+
+    // --- args() ---
+    if (strcmp(name, "args") == 0) {
+        PARSE_ARGS_START; PARSE_ARGS_END;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, NULL, 0, 0), rt_args, NULL, 0, "args");
+    }
+
+    // --- lines() ---
+    if (strcmp(name, "lines") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_lines, pt, pt, a);
+    }
+
+    // --- File I/O as functions ---
+    if (strcmp(name, "exists") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_file_exists, i64, pt, a);
+    }
+
+    // --- Array concat ---
+    if (strcmp(name, "concat") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_concat, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+
+    // --- Array in-place / returning ops ---
+    if (strcmp(name, "sort") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef ap = val_to_ptr(mod, a);
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){pt}, 1, 0), rt_arr_sort, (LLVMValueRef[]){ap}, 1, "");
+        return ap;
+    }
+    if (strcmp(name, "reverse") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef ap = val_to_ptr(mod, a);
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){pt}, 1, 0), rt_arr_reverse, (LLVMValueRef[]){ap}, 1, "");
+        return ap;
+    }
+    if (strcmp(name, "unique") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_arr_unique, pt, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "slice") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_COMMA; LLVMValueRef c = PARSE_ARG; PARSE_ARGS_END;
+        return CALL3(rt_arr_slice, pt, pt, i64, i64, val_to_ptr(mod, a), val_to_i64(mod, b), val_to_i64(mod, c));
+    }
+    if (strcmp(name, "step") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_step, pt, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "push") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef ap = val_to_ptr(mod, a);
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){pt, i64}, 2, 0),
+            rt_arr_push, (LLVMValueRef[]){ap, val_to_i64(mod, b)}, 2, "");
+        return ap;
+    }
+    if (strcmp(name, "pop") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_arr_pop, i64, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "insert") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_COMMA; LLVMValueRef c = PARSE_ARG; PARSE_ARGS_END;
+        return CALL3(rt_arr_insert_ret, pt, pt, i64, i64, val_to_ptr(mod, a), val_to_i64(mod, b), val_to_i64(mod, c));
+    }
+    if (strcmp(name, "remove") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_remove_ret, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "index") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        if (is_ptr_val(b)) return CALL2(rt_str_find, i64, pt, pt, a, b);
+        return CALL2(rt_arr_find, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "repeat") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_repeat, pt, pt, i64, a, val_to_i64(mod, b));
+    }
+
     // --- Array creation ---
     if (strcmp(name, "range") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG;
@@ -1692,11 +2134,12 @@ static void compile_each(SevenModule *mod) {
     skip_newlines(mod);
     while (1) {
         Token *t = lexer_peek(mod->lex);
-        if (t->type == TOK_DONE || t->type == TOK_EOF) break;
+        if (t->type == TOK_DONE || t->type == TOK_END || t->type == TOK_EOF) break;
         compile_statement(mod);
         skip_newlines(mod);
     }
-    lexer_expect(mod->lex, TOK_DONE);
+    if (lexer_peek(mod->lex)->type == TOK_DONE || lexer_peek(mod->lex)->type == TOK_END)
+        lexer_next(mod->lex);
 
     // Increment index
     LLVMValueRef next_i = LLVMBuildLoad2(mod->builder, i64, idx, "ni");
@@ -1850,6 +2293,155 @@ static MethodInfo *find_method(SevenModule *mod, ClassInfo *cls, const char *nam
     return NULL;
 }
 
+static void compile_use(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'use'
+    Token *path_tok = lexer_expect(mod->lex, TOK_STRING);
+    if (!path_tok || !path_tok->value) return;
+
+    // Check for duplicate imports
+    static char *imported[64];
+    static int import_count = 0;
+    for (int i = 0; i < import_count; i++)
+        if (strcmp(imported[i], path_tok->value) == 0) return;
+    if (import_count < 64)
+        imported[import_count++] = strdup(path_tok->value);
+
+    // Resolve path relative to current file
+    char fullpath[1024];
+    const char *base = mod->lex->filename;
+    const char *sep = strrchr(base, '/');
+    const char *sep2 = strrchr(base, '\\');
+    if (sep2 && (!sep || sep2 > sep)) sep = sep2;
+    if (sep) {
+        int dirlen = (int)(sep - base + 1);
+        snprintf(fullpath, sizeof(fullpath), "%.*s%s", dirlen, base, path_tok->value);
+    } else {
+        snprintf(fullpath, sizeof(fullpath), "%s", path_tok->value);
+    }
+
+    // Read file
+    FILE *f = fopen(fullpath, "r");
+    if (!f) {
+        fprintf(stderr, "error: cannot open '%s'\n", fullpath);
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    long len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *src = malloc(len + 1);
+    fread(src, 1, len, f);
+    src[len] = '\0';
+    fclose(f);
+
+    // Save current lexer state
+    Lexer *old_lex = mod->lex;
+
+    // Tokenize and compile the imported file
+    Lexer imp_lex;
+    lexer_init(&imp_lex, src, fullpath);
+    lexer_tokenize(&imp_lex);
+    mod->lex = &imp_lex;
+
+    skip_newlines(mod);
+    while (lexer_peek(mod->lex)->type != TOK_EOF) {
+        compile_statement(mod);
+        skip_newlines(mod);
+    }
+
+    // Restore lexer
+    mod->lex = old_lex;
+    lexer_free(&imp_lex);
+    free(src);
+}
+
+static void compile_try_catch(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'try'
+    skip_newlines(mod);
+
+    LLVMTypeRef i32t = LLVMInt32TypeInContext(mod->ctx);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+
+    // Call seven_try_enter() to get jmp_buf pointer
+    LLVMValueRef jbuf = LLVMBuildCall2(mod->builder,
+        LLVMFunctionType(pt, NULL, 0, 0), rt_try_enter, NULL, 0, "jbuf");
+
+    // Call _setjmp(jbuf, NULL) — MSVC x64 requires 2 args
+    LLVMValueRef null_ptr = LLVMConstNull(pt);
+    LLVMValueRef sjret = LLVMBuildCall2(mod->builder,
+        LLVMFunctionType(i32t, (LLVMTypeRef[]){pt, pt}, 2, 0),
+        fn_setjmp, (LLVMValueRef[]){jbuf, null_ptr}, 2, "sjret");
+
+    LLVMValueRef zero = LLVMConstInt(i32t, 0, 0);
+    LLVMValueRef is_try = LLVMBuildICmp(mod->builder, LLVMIntEQ, sjret, zero, "is_try");
+
+    LLVMBasicBlockRef try_bb = LLVMAppendBasicBlockInContext(mod->ctx, mod->current_func, "try_body");
+    LLVMBasicBlockRef catch_bb = LLVMCreateBasicBlockInContext(mod->ctx, "catch_body");
+    LLVMBasicBlockRef end_bb = LLVMCreateBasicBlockInContext(mod->ctx, "try_end");
+
+    LLVMBuildCondBr(mod->builder, is_try, try_bb, catch_bb);
+
+    // Try body
+    LLVMPositionBuilderAtEnd(mod->builder, try_bb);
+    while (1) {
+        Token *t = lexer_peek(mod->lex);
+        if (t->type == TOK_CATCH || t->type == TOK_END || t->type == TOK_EOF) break;
+        compile_statement(mod);
+        skip_newlines(mod);
+    }
+    // Leave try scope
+    LLVMBuildCall2(mod->builder,
+        LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), NULL, 0, 0),
+        rt_try_leave, NULL, 0, "");
+    if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder)))
+        LLVMBuildBr(mod->builder, end_bb);
+
+    // Catch body
+    LLVMAppendExistingBasicBlock(mod->current_func, catch_bb);
+    LLVMPositionBuilderAtEnd(mod->builder, catch_bb);
+
+    if (lexer_peek(mod->lex)->type == TOK_CATCH) {
+        lexer_next(mod->lex); // skip 'catch'
+        skip_newlines(mod);
+
+        // If catch has a variable name for the error, store it
+        if (lexer_peek(mod->lex)->type == TOK_IDENT &&
+            mod->lex->pos + 1 < mod->lex->count &&
+            mod->lex->tokens[mod->lex->pos + 1].type == TOK_NEWLINE) {
+            // catch e — bind error message to variable
+            Token *evar = lexer_next(mod->lex);
+            LLVMValueRef err_msg = LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(pt, NULL, 0, 0), rt_get_error, NULL, 0, "errmsg");
+            VarInfo *v = find_var(mod, evar->value);
+            if (!v) {
+                v = &mod->vars[mod->var_count++];
+                v->name = strdup(evar->value);
+                v->alloca = LLVMBuildAlloca(mod->builder, LLVMInt64TypeInContext(mod->ctx), evar->value);
+                v->is_string = 1;
+            }
+            LLVMValueRef as_i64 = LLVMBuildPtrToInt(mod->builder, err_msg,
+                LLVMInt64TypeInContext(mod->ctx), "err_i64");
+            LLVMBuildStore(mod->builder, as_i64, v->alloca);
+            skip_newlines(mod);
+        }
+
+        while (1) {
+            Token *t = lexer_peek(mod->lex);
+            if (t->type == TOK_END || t->type == TOK_DONE || t->type == TOK_EOF) break;
+            compile_statement(mod);
+            skip_newlines(mod);
+        }
+    }
+    if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder)))
+        LLVMBuildBr(mod->builder, end_bb);
+
+    // Skip 'end' or 'done'
+    Token *et = lexer_peek(mod->lex);
+    if (et->type == TOK_END || et->type == TOK_DONE) lexer_next(mod->lex);
+
+    LLVMAppendExistingBasicBlock(mod->current_func, end_bb);
+    LLVMPositionBuilderAtEnd(mod->builder, end_bb);
+}
+
 static void compile_class_def(SevenModule *mod) {
     lexer_next(mod->lex); // skip 'class'
     Token *name_tok = lexer_next(mod->lex);
@@ -1929,9 +2521,12 @@ static void compile_class_def(SevenModule *mod) {
             fi->name = strdup(fname);
             fi->func = func;
             fi->param_count = param_count + 1;
+            fi->default_start = -1;
 
             // Compile body
             mod->current_func = func;
+            int prev_scope_start = mod->scope_start;
+            mod->scope_start = mod->var_count;
             LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(mod->ctx, func, "entry");
             LLVMPositionBuilderAtEnd(mod->builder, entry);
 
@@ -1972,6 +2567,7 @@ static void compile_class_def(SevenModule *mod) {
             // Restore state
             mod->var_count = prev_var_count;
             mod->current_func = prev_func;
+            mod->scope_start = prev_scope_start;
 
         } else if (t->type == TOK_SET) {
             // Field declaration: set name to value
@@ -2090,8 +2686,35 @@ static void compile_statement(SevenModule *mod) {
         case TOK_FUNC:    compile_func_def(mod); break;
         case TOK_CLASS:   compile_class_def(mod); break;
         case TOK_ASSERT:  compile_assert(mod); break;
-        case TOK_PUSH:    compile_push(mod); break;
-        case TOK_POP:     compile_pop(mod); break;
+        case TOK_TRY:     compile_try_catch(mod); break;
+        case TOK_ERRORSTMT: {
+            lexer_next(mod->lex); // skip 'error'
+            LLVMValueRef msg = compile_expr(mod);
+            LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+            LLVMValueRef msg_ptr = is_ptr_val(msg) ? msg : val_to_ptr(mod, msg);
+            LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0),
+                rt_throw, (LLVMValueRef[]){msg_ptr}, 1, "");
+            break;
+        }
+        case TOK_USE:     compile_use(mod); break;
+        case TOK_READ:    compile_read_file(mod); break;
+        case TOK_PUSH:
+            if (mod->lex->pos + 1 < mod->lex->count &&
+                mod->lex->tokens[mod->lex->pos + 1].type == TOK_LPAREN) {
+                compile_assignment(mod);
+            } else {
+                compile_push(mod);
+            }
+            break;
+        case TOK_POP:
+            if (mod->lex->pos + 1 < mod->lex->count &&
+                mod->lex->tokens[mod->lex->pos + 1].type == TOK_LPAREN) {
+                compile_assignment(mod);
+            } else {
+                compile_pop(mod);
+            }
+            break;
         case TOK_WRITE:   compile_write_file(mod); break;
         case TOK_DELETE:   compile_delete_file(mod); break;
         case TOK_APPEND:   compile_append_file(mod); break;

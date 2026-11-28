@@ -100,5 +100,37 @@ int64_t seven_system(const char *cmd);
 char *seven_ask(const char *prompt);
 void seven_show_int(int64_t val);
 void seven_show_str(const char *s);
+void seven_show_val(int64_t val);
+
+// ---- Try/Catch ----
+#include <setjmp.h>
+jmp_buf *seven_try_enter(void);
+void seven_try_leave(void);
+void seven_throw(const char *msg);
+const char *seven_get_error(void);
+int seven_has_try(void);
+
+// ---- Missing math ----
+int64_t seven_min(int64_t a, int64_t b);
+int64_t seven_max(int64_t a, int64_t b);
+int64_t seven_sqrt(int64_t n);
+int64_t seven_random(int64_t lo, int64_t hi);
+
+// ---- Missing string methods ----
+int64_t seven_str_startswith(const char *s, const char *prefix);
+int64_t seven_str_endswith(const char *s, const char *suffix);
+int64_t *seven_str_split(const char *s, const char *delim);
+
+// ---- type, args, lines ----
+const char *seven_type(int64_t val, int kind);
+void seven_set_args(int argc, char **argv);
+int64_t *seven_args(void);
+int64_t *seven_lines(const char *path);
+
+// ---- Extra array/string helpers ----
+int64_t *seven_arr_step(int64_t *arr, int64_t step);
+char *seven_str_repeat(const char *s, int64_t n);
+int64_t seven_arr_remove_ret(int64_t *arr, int64_t idx);
+int64_t *seven_arr_insert_ret(int64_t *arr, int64_t idx, int64_t val);
 
 #endif

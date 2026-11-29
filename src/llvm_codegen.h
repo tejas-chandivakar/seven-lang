@@ -34,6 +34,9 @@ typedef struct {
     char *default_strs[16];   // string literal defaults (NULL if int)
     long default_ints[16];    // integer literal defaults
     int default_is_str[16];   // 1 if string, 0 if int
+    int is_extern;            // 1 = C FFI extern function
+    int ret_kind;             // type kind of return (0=int,1=float,2=str/ptr,3=void,4=cint,5=cfloat)
+    int param_kinds[16];      // type kinds of params (for externs)
 } FuncInfo;
 
 typedef struct {

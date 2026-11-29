@@ -39,6 +39,7 @@ typedef enum {
     TOK_ASK,          // ask
     TOK_ASSERT,       // assert
     TOK_ERRORSTMT,    // error (throw)
+    TOK_EXTERN,       // extern (C FFI)
 
     // Operators
     TOK_PLUS,         // +

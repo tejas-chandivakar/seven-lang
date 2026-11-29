@@ -58,6 +58,7 @@ static void compile_if(SevenModule *mod);
 static void compile_while(SevenModule *mod);
 static void compile_repeat(SevenModule *mod);
 static void compile_func_def(SevenModule *mod);
+static void compile_extern(SevenModule *mod);
 static void compile_func_call(SevenModule *mod, const char *name);
 static void compile_assert(SevenModule *mod);
 static void compile_each(SevenModule *mod);
@@ -1482,6 +1483,81 @@ static void compile_repeat(SevenModule *mod) {
     LLVMPositionBuilderAtEnd(mod->builder, exit_bb);
 }
 
+// Map a SEVEN type-name token to an FFI type kind.
+//   0=int(i64) 1=float(f64) 2=str/ptr(i8*) 3=void 4=cint(i32) 5=cfloat(f32)
+static int ffi_type_kind(const char *tn) {
+    if (!tn) return 0;
+    if (strcmp(tn, "int") == 0) return 0;
+    if (strcmp(tn, "float") == 0) return 1;
+    if (strcmp(tn, "str") == 0 || strcmp(tn, "string") == 0 || strcmp(tn, "ptr") == 0) return 2;
+    if (strcmp(tn, "void") == 0) return 3;
+    if (strcmp(tn, "cint") == 0) return 4;
+    if (strcmp(tn, "cfloat") == 0) return 5;
+    return 0; // default to int
+}
+
+static LLVMTypeRef ffi_kind_to_type(SevenModule *mod, int kind) {
+    switch (kind) {
+        case 1: return LLVMDoubleTypeInContext(mod->ctx);
+        case 2: return LLVMPointerTypeInContext(mod->ctx, 0);
+        case 3: return LLVMVoidTypeInContext(mod->ctx);
+        case 4: return LLVMInt32TypeInContext(mod->ctx);
+        case 5: return LLVMFloatTypeInContext(mod->ctx);
+        default: return LLVMInt64TypeInContext(mod->ctx);
+    }
+}
+
+// extern <name>(type, type, ...) <rettype>
+// e.g.  extern cos(float) float
+//       extern strlen(str) int
+static void compile_extern(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'extern'
+
+    // Optional ABI string like "c" — accept and ignore
+    if (lexer_peek(mod->lex)->type == TOK_STRING) lexer_next(mod->lex);
+
+    Token *name_tok = lexer_next(mod->lex);
+    if (!name_tok->value) { fprintf(stderr, "error: extern needs a name\n"); return; }
+    const char *name = name_tok->value;
+
+    lexer_expect(mod->lex, TOK_LPAREN);
+
+    int param_kinds[16];
+    int param_count = 0;
+    if (lexer_peek(mod->lex)->type != TOK_RPAREN) {
+        Token *tt = lexer_next(mod->lex);
+        param_kinds[param_count++] = ffi_type_kind(tt->value);
+        while (lexer_match(mod->lex, TOK_COMMA)) {
+            tt = lexer_next(mod->lex);
+            if (param_count < 16) param_kinds[param_count++] = ffi_type_kind(tt->value);
+        }
+    }
+    lexer_expect(mod->lex, TOK_RPAREN);
+
+    // Optional return type (default int). Stops at newline/EOF.
+    int ret_kind = 0;
+    Token *rt = lexer_peek(mod->lex);
+    if (rt->type != TOK_NEWLINE && rt->type != TOK_EOF) {
+        lexer_next(mod->lex);
+        ret_kind = ffi_type_kind(rt->value);
+    }
+
+    // Build the LLVM function type and declare it
+    LLVMTypeRef ptypes[16];
+    for (int i = 0; i < param_count; i++) ptypes[i] = ffi_kind_to_type(mod, param_kinds[i]);
+    LLVMTypeRef fn_type = LLVMFunctionType(ffi_kind_to_type(mod, ret_kind), ptypes, param_count, 0);
+    LLVMValueRef func = LLVMAddFunction(mod->module, name, fn_type);
+
+    FuncInfo *fi = &mod->funcs[mod->func_count++];
+    fi->name = strdup(name);
+    fi->func = func;
+    fi->param_count = param_count;
+    fi->default_start = -1;
+    fi->is_extern = 1;
+    fi->ret_kind = ret_kind;
+    for (int i = 0; i < param_count; i++) fi->param_kinds[i] = param_kinds[i];
+}
+
 static void compile_func_def(SevenModule *mod) {
     lexer_next(mod->lex); // skip 'func'
 
@@ -1578,6 +1654,7 @@ static void compile_func_def(SevenModule *mod) {
     fi->func = func;
     fi->param_count = is_variadic ? -1 : param_count; // -1 = variadic
     fi->default_start = default_start;
+    fi->is_extern = 0;
     for (int di = 0; di < 16; di++) {
         fi->default_strs[di] = default_strs[di];
         fi->default_ints[di] = default_ints[di];
@@ -1674,6 +1751,34 @@ static void compile_func_call(SevenModule *mod, const char *name) {
 
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+
+    if (fi->is_extern) {
+        // C FFI: coerce each arg to the declared param kind
+        LLVMTypeRef ptypes[16];
+        LLVMValueRef cargs[16];
+        int n = arg_count < fi->param_count ? arg_count : fi->param_count;
+        for (int i = 0; i < n; i++) {
+            int kind = fi->param_kinds[i];
+            ptypes[i] = ffi_kind_to_type(mod, kind);
+            switch (kind) {
+                case 1: cargs[i] = val_to_double(mod, args[i]); break;              // f64
+                case 2: cargs[i] = is_ptr_val(args[i]) ? args[i] : val_to_ptr(mod, args[i]); break; // ptr
+                case 4: cargs[i] = LLVMBuildTrunc(mod->builder, val_to_i64(mod, args[i]), LLVMInt32TypeInContext(mod->ctx), "toi32"); break;
+                case 5: cargs[i] = LLVMBuildFPTrunc(mod->builder, val_to_double(mod, args[i]), LLVMFloatTypeInContext(mod->ctx), "tof32"); break;
+                default: cargs[i] = val_to_i64(mod, args[i]); break;                // i64
+            }
+        }
+        LLVMTypeRef ret_type = ffi_kind_to_type(mod, fi->ret_kind);
+        LLVMTypeRef fn_type = LLVMFunctionType(ret_type, ptypes, n, 0);
+        const char *cn = (fi->ret_kind == 3) ? "" : "extcall"; // void calls take no name
+        LLVMValueRef r = LLVMBuildCall2(mod->builder, fn_type, fi->func, cargs, n, cn);
+        // Widen small C types back to SEVEN's canonical types
+        if (fi->ret_kind == 4) // i32 -> i64
+            (void)LLVMBuildSExt(mod->builder, r, i64, "i32toi64");
+        else if (fi->ret_kind == 5) // f32 -> f64
+            (void)LLVMBuildFPExt(mod->builder, r, LLVMDoubleTypeInContext(mod->ctx), "f32tof64");
+        return;
+    }
 
     if (fi->param_count == -1) {
         // Variadic: pack args into array
@@ -2813,6 +2918,7 @@ static void compile_statement(SevenModule *mod) {
         case TOK_REPEAT:  compile_repeat(mod); break;
         case TOK_EACH:    compile_each(mod); break;
         case TOK_FUNC:    compile_func_def(mod); break;
+        case TOK_EXTERN:  compile_extern(mod); break;
         case TOK_CLASS:   compile_class_def(mod); break;
         case TOK_ASSERT:  compile_assert(mod); break;
         case TOK_TRY:     compile_try_catch(mod); break;

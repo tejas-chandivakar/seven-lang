@@ -1,0 +1,21 @@
+!! C FFI tests — call C library functions directly
+
+!! Math from libc (double -> double)
+extern cos(float) float
+extern sin(float) float
+extern sqrt(float) float
+
+show cos(0.0)
+show sin(0.0)
+show sqrt(16.0)
+
+!! strlen from libc (str -> int, returns size_t)
+extern strlen(str) int
+show strlen("hello")
+show strlen("SEVEN language")
+
+!! abs from libc (C int -> C int)
+extern abs(cint) cint
+show abs(-42)
+
+show "ffi tests done"

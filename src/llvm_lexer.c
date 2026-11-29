@@ -32,6 +32,7 @@ static const Keyword keywords[] = {
     {"use", TOK_USE},
     {"try", TOK_TRY}, {"catch", TOK_CATCH},
     {"ask", TOK_ASK}, {"assert", TOK_ASSERT}, {"error", TOK_ERRORSTMT},
+    {"extern", TOK_EXTERN},
     {"equals", TOK_EQUALS}, {"is", TOK_IS}, {"isnt", TOK_ISNT},
     {"above", TOK_ABOVE}, {"below", TOK_BELOW},
     {"atleast", TOK_ATLEAST}, {"atmost", TOK_ATMOST},
@@ -283,6 +284,7 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_ASK: return "ask";
         case TOK_ASSERT: return "assert";
         case TOK_ERRORSTMT: return "error";
+        case TOK_EXTERN: return "extern";
         case TOK_PLUS: return "+";
         case TOK_MINUS: return "-";
         case TOK_STAR: return "*";

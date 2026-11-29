@@ -131,16 +131,24 @@ void lexer_tokenize(Lexer *lex) {
             continue;
         }
 
-        // Number
+        // Number (int or float)
         if (isdigit(src[i])) {
             int start = i;
+            int is_float = 0;
             while (isdigit(src[i])) { i++; col++; }
+            // Float: digit(s) '.' digit(s) — require a digit after the dot
+            // so method calls like 5.repeat are not mistaken for floats
+            if (src[i] == '.' && isdigit(src[i+1])) {
+                is_float = 1;
+                i++; col++; // skip '.'
+                while (isdigit(src[i])) { i++; col++; }
+            }
             char num[64];
             int len = i - start;
             if (len > 63) len = 63;
             memcpy(num, &src[start], len);
             num[len] = '\0';
-            lexer_add(lex, TOK_INT, num, line, col);
+            lexer_add(lex, is_float ? TOK_FLOAT : TOK_INT, num, line, col);
             continue;
         }
 
@@ -250,6 +258,7 @@ Token *lexer_expect(Lexer *lex, SevenTokenType type) {
 const char *token_type_name(SevenTokenType t) {
     switch (t) {
         case TOK_INT: return "integer";
+        case TOK_FLOAT: return "float";
         case TOK_STRING: return "string";
         case TOK_IDENT: return "identifier";
         case TOK_SHOW: return "show";

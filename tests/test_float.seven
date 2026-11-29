@@ -1,0 +1,45 @@
+!! Float / f64 tests (LLVM backend)
+
+!! Basic float literals
+pi = 3.14
+show pi
+
+!! Float arithmetic
+a = 1.5
+b = 2.5
+show a + b
+show a * b
+show b - a
+show b / a
+
+!! Mixed int + float (promotes to float)
+x = 10
+y = 2.5
+show x + y
+show x * y
+
+!! Float comparison
+if a < b
+    show "a less than b"
+end
+if b > a
+    show "b greater than a"
+end
+
+!! Float builtins
+show sqrt(2.0)
+show floor(3.7)
+show ceil(3.2)
+show round(3.5)
+show abs(-2.5)
+
+!! Conversions
+n = int(3.99)
+show n
+f = float(5)
+show f
+
+!! pow with floats
+show pow(2.0, 3.0)
+
+show "float tests done"

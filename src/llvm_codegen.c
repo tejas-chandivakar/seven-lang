@@ -38,6 +38,8 @@ static LLVMValueRef rt_file_exists, rt_file_write, rt_file_read;
 static LLVMValueRef rt_file_append, rt_file_delete;
 static LLVMValueRef rt_time, rt_clock_ns, rt_sleep_fn, rt_env, rt_system_fn;
 static LLVMValueRef rt_ask, rt_show_int, rt_show_str, rt_show_val;
+static LLVMValueRef rt_show_float, rt_float_to_str, rt_fsqrt, rt_ffloor, rt_fceil;
+static LLVMValueRef rt_fround, rt_fabs, rt_fpow, rt_int_to_float, rt_float_to_int, rt_str_to_float;
 static LLVMValueRef rt_dict_new, rt_dict_len, rt_dict_set, rt_dict_get;
 static LLVMValueRef rt_dict_has, rt_dict_remove, rt_dict_keys, rt_dict_values;
 static LLVMValueRef rt_dict_merge, rt_dict_to_str;
@@ -129,6 +131,8 @@ static VarInfo *create_var(SevenModule *mod, const char *name, int is_string) {
 // ---- Helpers ----
 static LLVMValueRef load_var(SevenModule *mod, VarInfo *v) {
     LLVMValueRef raw = LLVMBuildLoad2(mod->builder, LLVMInt64TypeInContext(mod->ctx), v->alloca, v->name);
+    if (v->is_string == 5) // float: reinterpret the i64 bits as double
+        return LLVMBuildBitCast(mod->builder, raw, LLVMDoubleTypeInContext(mod->ctx), "fbits");
     if (v->is_string >= 1)
         return LLVMBuildIntToPtr(mod->builder, raw, LLVMPointerTypeInContext(mod->ctx, 0), "ptr");
     return raw;
@@ -140,13 +144,34 @@ static LLVMValueRef val_to_ptr(SevenModule *mod, LLVMValueRef val) {
 }
 
 static LLVMValueRef val_to_i64(SevenModule *mod, LLVMValueRef val) {
-    if (LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind)
+    LLVMTypeKind k = LLVMGetTypeKind(LLVMTypeOf(val));
+    if (k == LLVMPointerTypeKind)
         return LLVMBuildPtrToInt(mod->builder, val, LLVMInt64TypeInContext(mod->ctx), "toi64");
+    if (k == LLVMDoubleTypeKind) // preserve float bits so nothing is lost through i64 slots
+        return LLVMBuildBitCast(mod->builder, val, LLVMInt64TypeInContext(mod->ctx), "f2bits");
     return val;
 }
 
 static int is_ptr_val(LLVMValueRef val) {
     return LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind;
+}
+
+static int is_float_val(LLVMValueRef val) {
+    return LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMDoubleTypeKind;
+}
+
+// Convert any numeric value to double (f64)
+static LLVMValueRef val_to_double(SevenModule *mod, LLVMValueRef val) {
+    LLVMTypeRef dt = LLVMDoubleTypeInContext(mod->ctx);
+    if (is_float_val(val)) return val;
+    if (is_ptr_val(val)) val = val_to_i64(mod, val);
+    return LLVMBuildSIToFP(mod->builder, val, dt, "i2f");
+}
+
+// Convert a double back to i64 for storage (truncation toward zero)
+static LLVMValueRef double_to_i64(SevenModule *mod, LLVMValueRef val) {
+    if (!is_float_val(val)) return val_to_i64(mod, val);
+    return LLVMBuildFPToSI(mod->builder, val, LLVMInt64TypeInContext(mod->ctx), "f2i");
 }
 
 // ---- External function declarations ----
@@ -259,6 +284,20 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_show_str, "seven_show_str", v, 1, i8ptr);
     FN(rt_show_val, "seven_show_val", v, 1, i64);
 
+    // Float functions
+    LLVMTypeRef f64 = LLVMDoubleTypeInContext(mod->ctx);
+    FN(rt_show_float, "seven_show_float", v, 1, f64);
+    FN(rt_float_to_str, "seven_float_to_str", i8ptr, 1, f64);
+    FN(rt_fsqrt, "seven_fsqrt", f64, 1, f64);
+    FN(rt_ffloor, "seven_ffloor", f64, 1, f64);
+    FN(rt_fceil, "seven_fceil", f64, 1, f64);
+    FN(rt_fround, "seven_fround", f64, 1, f64);
+    FN(rt_fabs, "seven_fabs_val", f64, 1, f64);
+    FN(rt_fpow, "seven_fpow", f64, 2, f64, f64);
+    FN(rt_int_to_float, "seven_int_to_float", f64, 1, i64);
+    FN(rt_float_to_int, "seven_float_to_int", i64, 1, f64);
+    FN(rt_str_to_float, "seven_str_to_float", f64, 1, i8ptr);
+
     // Dictionary
     FN0(rt_dict_new, "seven_dict_new", i8ptr);
     FN(rt_dict_len, "seven_dict_len", i64, 1, i8ptr);
@@ -330,6 +369,12 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             lexer_next(mod->lex);
             long long val = atoll(t->value);
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), val, 1);
+        }
+
+        case TOK_FLOAT: {
+            lexer_next(mod->lex);
+            double val = atof(t->value);
+            return LLVMConstReal(LLVMDoubleTypeInContext(mod->ctx), val);
         }
 
         case TOK_STRING: {
@@ -840,6 +885,8 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
         case TOK_MINUS: {
             lexer_next(mod->lex);
             LLVMValueRef val = compile_primary(mod);
+            if (is_float_val(val))
+                return LLVMBuildFNeg(mod->builder, val, "fneg");
             return LLVMBuildNeg(mod->builder, val, "neg");
         }
 
@@ -859,15 +906,27 @@ static LLVMValueRef compile_multiplicative(SevenModule *mod) {
         if (t->type == TOK_STAR) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_primary(mod);
-            left = LLVMBuildMul(mod->builder, left, right, "mul");
+            if (is_float_val(left) || is_float_val(right)) {
+                left = LLVMBuildFMul(mod->builder, val_to_double(mod, left), val_to_double(mod, right), "fmul");
+            } else {
+                left = LLVMBuildMul(mod->builder, left, right, "mul");
+            }
         } else if (t->type == TOK_SLASH) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_primary(mod);
-            left = LLVMBuildSDiv(mod->builder, left, right, "div");
+            if (is_float_val(left) || is_float_val(right)) {
+                left = LLVMBuildFDiv(mod->builder, val_to_double(mod, left), val_to_double(mod, right), "fdiv");
+            } else {
+                left = LLVMBuildSDiv(mod->builder, left, right, "div");
+            }
         } else if (t->type == TOK_PERCENT) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_primary(mod);
-            left = LLVMBuildSRem(mod->builder, left, right, "mod");
+            if (is_float_val(left) || is_float_val(right)) {
+                left = LLVMBuildFRem(mod->builder, val_to_double(mod, left), val_to_double(mod, right), "frem");
+            } else {
+                left = LLVMBuildSRem(mod->builder, left, right, "mod");
+            }
         } else {
             break;
         }
@@ -894,13 +953,19 @@ static LLVMValueRef compile_additive(SevenModule *mod) {
                 LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
                 left = LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, pt}, 2, 0),
                     rt_str_concat, (LLVMValueRef[]){l, r}, 2, "concat");
+            } else if (is_float_val(left) || is_float_val(right)) {
+                left = LLVMBuildFAdd(mod->builder, val_to_double(mod, left), val_to_double(mod, right), "fadd");
             } else {
                 left = LLVMBuildAdd(mod->builder, left, right, "add");
             }
         } else if (t->type == TOK_MINUS) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_multiplicative(mod);
-            left = LLVMBuildSub(mod->builder, left, right, "sub");
+            if (is_float_val(left) || is_float_val(right)) {
+                left = LLVMBuildFSub(mod->builder, val_to_double(mod, left), val_to_double(mod, right), "fsub");
+            } else {
+                left = LLVMBuildSub(mod->builder, left, right, "sub");
+            }
         } else {
             break;
         }
@@ -978,6 +1043,21 @@ static LLVMValueRef compile_comparison(SevenModule *mod) {
             }
             return eq;
         }
+        // Float comparison if either side is a float
+        if (is_float_val(left) || is_float_val(right)) {
+            LLVMRealPredicate fpred;
+            switch (pred) {
+                case LLVMIntEQ:  fpred = LLVMRealOEQ; break;
+                case LLVMIntNE:  fpred = LLVMRealONE; break;
+                case LLVMIntSGT: fpred = LLVMRealOGT; break;
+                case LLVMIntSLT: fpred = LLVMRealOLT; break;
+                case LLVMIntSGE: fpred = LLVMRealOGE; break;
+                case LLVMIntSLE: fpred = LLVMRealOLE; break;
+                default:         fpred = LLVMRealOEQ; break;
+            }
+            LLVMValueRef fcmp = LLVMBuildFCmp(mod->builder, fpred, val_to_double(mod, left), val_to_double(mod, right), "fcmp");
+            return LLVMBuildZExt(mod->builder, fcmp, LLVMInt64TypeInContext(mod->ctx), "fcmp_ext");
+        }
         LLVMValueRef cmp = LLVMBuildICmp(mod->builder, pred, left, right, "cmp");
         return LLVMBuildZExt(mod->builder, cmp, LLVMInt64TypeInContext(mod->ctx), "cmp_ext");
     }
@@ -1031,7 +1111,13 @@ static void compile_show(SevenModule *mod) {
     } else {
         LLVMValueRef val = compile_expr(mod);
 
-        if (LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind) {
+        if (is_float_val(val)) {
+            LLVMValueRef args[] = { val };
+            LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx),
+                    (LLVMTypeRef[]){ LLVMDoubleTypeInContext(mod->ctx) }, 1, 0),
+                rt_show_float, args, 1, "");
+        } else if (LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind) {
             LLVMValueRef args[] = { val };
             LLVMBuildCall2(mod->builder,
                 LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx),
@@ -1191,10 +1277,17 @@ static void compile_assignment(SevenModule *mod) {
         LLVMValueRef val = compile_expr(mod);
 
         int is_ptr = (LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind);
-        int vtype = is_ptr ? (rhs_is_obj ? 4 : (rhs_is_dict ? 3 : (rhs_is_array ? 2 : 1))) : 0;
+        int is_flt = is_float_val(val);
+        int vtype = is_flt ? 5 : (is_ptr ? (rhs_is_obj ? 4 : (rhs_is_dict ? 3 : (rhs_is_array ? 2 : 1))) : 0);
         VarInfo *v = create_var(mod, name, vtype);
 
-        if (is_ptr) {
+        if (is_flt) {
+            // Store float bits reinterpreted as i64 in the i64 alloca
+            LLVMValueRef bits = LLVMBuildBitCast(mod->builder, val,
+                LLVMInt64TypeInContext(mod->ctx), "f2bits");
+            LLVMBuildStore(mod->builder, bits, v->alloca);
+            v->is_string = 5;
+        } else if (is_ptr) {
             LLVMValueRef cast = LLVMBuildPtrToInt(mod->builder, val,
                 LLVMInt64TypeInContext(mod->ctx), "ptr2int");
             LLVMBuildStore(mod->builder, cast, v->alloca);
@@ -1764,21 +1857,52 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
     }
     if (strcmp(name, "str") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
-        return CALL1(rt_str_from_int, pt, i64, val_to_i64(mod, a));
+        if (is_float_val(a)) return CALL1(rt_float_to_str, pt, LLVMDoubleTypeInContext(mod->ctx), a);
+        if (is_ptr_val(a)) return a; // already a string
+        return CALL1(rt_str_from_int, pt, i64, a);
     }
     if (strcmp(name, "int") == 0 || strcmp(name, "number") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        if (is_float_val(a)) return CALL1(rt_float_to_int, i64, LLVMDoubleTypeInContext(mod->ctx), a);
         if (is_ptr_val(a)) return CALL1(rt_number, i64, pt, a);
         return a;
+    }
+
+    LLVMTypeRef f64 = LLVMDoubleTypeInContext(mod->ctx);
+
+    // --- Float functions ---
+    if (strcmp(name, "float") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        if (is_float_val(a)) return a;
+        if (is_ptr_val(a)) return CALL1(rt_str_to_float, f64, pt, a);
+        return CALL1(rt_int_to_float, f64, i64, a);
+    }
+    if (strcmp(name, "floor") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef r = CALL1(rt_ffloor, f64, f64, val_to_double(mod, a));
+        return CALL1(rt_float_to_int, i64, f64, r); // floor returns int
+    }
+    if (strcmp(name, "ceil") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef r = CALL1(rt_fceil, f64, f64, val_to_double(mod, a));
+        return CALL1(rt_float_to_int, i64, f64, r);
+    }
+    if (strcmp(name, "round") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMValueRef r = CALL1(rt_fround, f64, f64, val_to_double(mod, a));
+        return CALL1(rt_float_to_int, i64, f64, r);
     }
 
     // --- Math functions ---
     if (strcmp(name, "pow") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        if (is_float_val(a) || is_float_val(b))
+            return CALL2(rt_fpow, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
         return CALL2(rt_pow, i64, i64, i64, val_to_i64(mod, a), val_to_i64(mod, b));
     }
     if (strcmp(name, "abs") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        if (is_float_val(a)) return CALL1(rt_fabs, f64, f64, a);
         return CALL1(rt_abs_val, i64, i64, val_to_i64(mod, a));
     }
     if (strcmp(name, "clamp") == 0) {
@@ -1827,7 +1951,12 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
     }
     if (strcmp(name, "sqrt") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        if (is_float_val(a)) return CALL1(rt_fsqrt, LLVMDoubleTypeInContext(mod->ctx), LLVMDoubleTypeInContext(mod->ctx), a);
         return CALL1(rt_sqrt, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "fsqrt") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_fsqrt, LLVMDoubleTypeInContext(mod->ctx), LLVMDoubleTypeInContext(mod->ctx), val_to_double(mod, a));
     }
     if (strcmp(name, "random") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;

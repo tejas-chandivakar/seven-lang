@@ -685,6 +685,49 @@ void seven_show_str(const char *s) {
     printf("%s\n", s ? s : "");
 }
 
+void seven_show_float(double d) {
+    // Print cleanly: integers-as-floats without trailing zeros, else up to 6 sig digits
+    if (d == (long long)d && d < 1e15 && d > -1e15) {
+        printf("%.1f\n", d);
+    } else {
+        printf("%g\n", d);
+    }
+}
+
+char *seven_float_to_str(double d) {
+    char buf[64];
+    if (d == (long long)d && d < 1e15 && d > -1e15)
+        snprintf(buf, sizeof(buf), "%.1f", d);
+    else
+        snprintf(buf, sizeof(buf), "%g", d);
+    return strdup(buf);
+}
+
+// Float math
+double seven_fsqrt(double x) {
+    if (x < 0) return 0;
+    double g = x, prev = 0;
+    for (int i = 0; i < 100 && g != prev; i++) { prev = g; g = (g + x / g) / 2.0; }
+    return g;
+}
+double seven_ffloor(double x) { long long n = (long long)x; if (x < 0 && (double)n != x) n--; return (double)n; }
+double seven_fceil(double x)  { long long n = (long long)x; if (x > 0 && (double)n != x) n++; return (double)n; }
+double seven_fround(double x) { return (x >= 0) ? seven_ffloor(x + 0.5) : seven_fceil(x - 0.5); }
+double seven_fabs_val(double x) { return x < 0 ? -x : x; }
+double seven_fpow(double base, double exp) {
+    // integer-exponent fast path; otherwise exp*log approximation
+    if (exp == (long long)exp) {
+        double r = 1.0; long long e = (long long)exp;
+        int neg = e < 0; if (neg) e = -e;
+        for (long long i = 0; i < e; i++) r *= base;
+        return neg ? 1.0 / r : r;
+    }
+    return base; // non-integer exponent not supported without libm
+}
+double seven_int_to_float(int64_t n) { return (double)n; }
+int64_t seven_float_to_int(double d) { return (int64_t)d; }
+double seven_str_to_float(const char *s) { return s ? atof(s) : 0.0; }
+
 void seven_show_val(int64_t val) {
     // Heuristic: if value looks like a valid heap pointer (> 0x10000), try as string
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {

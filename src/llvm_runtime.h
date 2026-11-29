@@ -101,6 +101,19 @@ char *seven_ask(const char *prompt);
 void seven_show_int(int64_t val);
 void seven_show_str(const char *s);
 void seven_show_val(int64_t val);
+void seven_show_float(double d);
+
+// ---- Float support ----
+char *seven_float_to_str(double d);
+double seven_fsqrt(double x);
+double seven_ffloor(double x);
+double seven_fceil(double x);
+double seven_fround(double x);
+double seven_fabs_val(double x);
+double seven_fpow(double base, double exp);
+double seven_int_to_float(int64_t n);
+int64_t seven_float_to_int(double d);
+double seven_str_to_float(const char *s);
 
 // ---- Try/Catch ----
 #include <setjmp.h>

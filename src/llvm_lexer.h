@@ -10,6 +10,7 @@
 typedef enum {
     // Literals
     TOK_INT,          // 42
+    TOK_FLOAT,        // 3.14
     TOK_STRING,       // "hello"
     TOK_IDENT,        // variable/function name
     TOK_TRUE,         // true

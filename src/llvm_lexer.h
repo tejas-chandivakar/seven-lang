@@ -108,6 +108,69 @@ typedef enum {
     TOK_AT,           // at
     TOK_TIMES,        // times
 
+    // Natural mode extensions
+    TOK_SAY,          // say (alias for show)
+    TOK_WARN,         // warn (alias for err)
+    TOK_SAVE,         // save
+    TOK_INCREASE,     // increase
+    TOK_DECREASE,     // decrease
+    TOK_MULTIPLY,     // multiply
+    TOK_DIVIDE,       // divide
+    TOK_BY,           // by
+    TOK_SWAP,         // swap
+    TOK_CHECK,        // check
+    TOK_OTHERWISE,    // otherwise (alias for else)
+    TOK_UNLESS,       // unless
+    TOK_KEEP,         // keep
+    TOK_GOING,        // going
+    TOK_FOR,          // for
+    TOK_COUNT,        // count
+    TOK_BREAKOUT,     // break
+    TOK_SKIP,         // skip
+    TOK_CLEAR,        // clear
+    TOK_SHUFFLE,      // shuffle
+    TOK_PUT,          // put
+    TOK_INTO,         // into
+    TOK_GET,          // get
+    TOK_FIRST,        // first
+    TOK_LAST,         // last
+    TOK_OF,           // of
+    TOK_KEYS,         // keys
+    TOK_VALUES,       // values
+    TOK_UPPERCASE,    // uppercase
+    TOK_LOWERCASE,    // lowercase
+    TOK_STARTS,       // starts
+    TOK_ENDS,         // ends
+    TOK_WITH,         // with
+    TOK_DEFINE,       // define
+    TOK_GIVE,         // give
+    TOK_BACK,         // back
+    TOK_CALL,         // call
+    TOK_THROW,        // throw (alias for error)
+    TOK_ABSOLUTE,     // absolute
+    TOK_SMALLER,      // smaller
+    TOK_BIGGER,       // bigger
+    TOK_BETWEEN,      // between
+    TOK_REMAINDER,    // remainder
+    TOK_CONVERT,      // convert
+    TOK_TEXT,         // text
+    TOK_LOAD,         // load
+    TOK_FILE,         // file
+    TOK_SECRET,       // secret
+    TOK_REPLACE_KW,   // replace (statement form)
+    TOK_SPLIT_KW,     // split (statement form)
+    TOK_LENGTH,       // length
+    TOK_CONTAINS_KW,  // contains (expression)
+    TOK_HAS,          // has (expression)
+    TOK_SORT_KW,      // sort (statement form)
+    TOK_REVERSE_KW,   // reverse (statement form)
+    TOK_NUMBER_KW,    // number (conversion target)
+    TOK_DUPLICATES,   // duplicates (remove duplicates from ...)
+    TOK_TRIM_KW,      // trim (statement form)
+    TOK_EXISTS,       // exists (file "x" exists)
+    TOK_RANDOM,       // random (random between ... and ...)
+    TOK_TYPE_KW,      // type (type of x)
+
     TOK_NEWLINE,      // end of statement
     TOK_EOF,          // end of input
 } SevenTokenType;

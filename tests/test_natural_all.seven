@@ -1,0 +1,480 @@
+!! Comprehensive test: all natural mode syntax extensions
+mode natural
+
+!! =============================================
+!! 1. say (alias for show)
+!! =============================================
+say "--- Natural Mode Comprehensive Test ---"
+
+!! =============================================
+!! 2-3. set/to assignment
+!! =============================================
+set x to 42
+assert(x == 42, "set/to assignment")
+
+!! =============================================
+!! 4. increase by
+!! =============================================
+increase x by 8
+assert(x == 50, "increase by")
+
+!! =============================================
+!! 5. decrease by
+!! =============================================
+decrease x by 10
+assert(x == 40, "decrease by")
+
+!! =============================================
+!! 6. multiply by
+!! =============================================
+multiply x by 3
+assert(x == 120, "multiply by")
+
+!! =============================================
+!! 7. divide by
+!! =============================================
+divide x by 4
+assert(x == 30, "divide by")
+
+!! =============================================
+!! 8. swap
+!! =============================================
+set a to 11
+set b to 22
+swap a and b
+assert(a == 22, "swap a")
+assert(b == 11, "swap b")
+
+!! =============================================
+!! 9. check/otherwise (if/else alias)
+!! =============================================
+set val to 5
+set result to 0
+check if val above 3
+    set result to 1
+otherwise
+    set result to 0
+end
+assert(result == 1, "check/otherwise")
+
+!! =============================================
+!! 10. unless
+!! =============================================
+set flag to 0
+unless flag == 1
+    set flag to 99
+end
+assert(flag == 99, "unless")
+
+!! =============================================
+!! 11-12. keep going (while alias)
+!! =============================================
+set n to 0
+keep going while n below 5
+    set n to n + 1
+done
+assert(n == 5, "keep going while")
+
+!! =============================================
+!! 13-14. repeat N times as i
+!! =============================================
+set total to 0
+repeat 5 times as i
+    set total to total + i
+done
+assert(total == 10, "repeat N times as i")
+
+!! =============================================
+!! 15-16. count from X to Y as i
+!! =============================================
+set sum to 0
+count from 1 to 6 as i
+    set sum to sum + i
+done
+assert(sum == 15, "count from to as")
+
+!! =============================================
+!! 17-18. each X in list as item
+!! =============================================
+set nums to [10, 20, 30]
+set eachsum to 0
+each nums as item
+    set eachsum to eachsum + item
+done
+assert(eachsum == 60, "each as")
+
+!! =============================================
+!! 19. break out
+!! =============================================
+set bval to 0
+while bval < 100
+    set bval to bval + 1
+    if bval == 7
+        break out
+    end
+end
+assert(bval == 7, "break out")
+
+!! =============================================
+!! 20. skip this (continue)
+!! =============================================
+set skipsum to 0
+count from 0 to 10 as i
+    if i remainder 2 == 0
+        skip this
+    end
+    set skipsum to skipsum + i
+done
+assert(skipsum == 25, "skip this")
+
+!! =============================================
+!! 21. add to array
+!! =============================================
+set arr to [1, 2, 3]
+add 4 to arr
+assert(len(arr) == 4, "add to array")
+assert(arr[3] == 4, "add element value")
+
+!! =============================================
+!! 22. remove from array
+!! =============================================
+remove 1 from arr
+assert(len(arr) == 3, "remove from array")
+
+!! =============================================
+!! 23. pop from array
+!! =============================================
+pop from arr
+assert(len(arr) == 2, "pop from array")
+
+!! =============================================
+!! 24. insert at in array
+!! =============================================
+set list to [10, 30]
+insert 20 at 1 in list
+assert(list[1] == 20, "insert at in")
+assert(len(list) == 3, "insert length")
+
+!! =============================================
+!! 25. clear array
+!! =============================================
+set clr to [1, 2, 3]
+clear clr
+assert(len(clr) == 0, "clear array")
+
+!! =============================================
+!! 26. shuffle array (just verify no crash)
+!! =============================================
+set shuf to [1, 2, 3, 4, 5]
+shuffle shuf
+assert(len(shuf) == 5, "shuffle preserves length")
+
+!! =============================================
+!! 27. sort (expression)
+!! =============================================
+set unsorted to [3, 1, 2]
+set sorted to sort(unsorted)
+assert(sorted[0] == 1, "sort first")
+assert(sorted[2] == 3, "sort last")
+
+!! =============================================
+!! 28. reverse (expression)
+!! =============================================
+set rev to reverse([10, 20, 30])
+assert(rev[0] == 30, "reverse first")
+assert(rev[2] == 10, "reverse last")
+
+!! =============================================
+!! 29. put val into dict at key
+!! =============================================
+set pd to {"a": 1}
+put 99 into pd at "b"
+assert(pd["b"] == 99, "put into at")
+
+!! =============================================
+!! 30. get first from list
+!! =============================================
+set glist to [100, 200, 300]
+get first from glist save to f
+assert(f == 100, "get first")
+
+!! =============================================
+!! 31. get last from list
+!! =============================================
+get last from glist save to l
+assert(l == 300, "get last")
+
+!! =============================================
+!! 32. get key from dict
+!! =============================================
+set d to {"name": "seven", "ver": "1"}
+get "name" from d save to dval
+assert(dval == "seven", "get key from dict")
+
+!! =============================================
+!! 33. remove key from dict
+!! =============================================
+set dd to {"a": 1, "b": 2}
+remove "b" from dd
+assert(len(dd) == 1, "remove key from dict")
+
+!! =============================================
+!! 34. keys()
+!! =============================================
+set dk to {"x": 10, "y": 20}
+set k to keys(dk)
+assert(len(k) == 2, "keys count")
+
+!! =============================================
+!! 35. values()
+!! =============================================
+set v to values(dk)
+assert(len(v) == 2, "values count")
+
+!! =============================================
+!! 36. word comparisons: equals
+!! =============================================
+set c to 10
+assert(c equals 10, "equals")
+
+!! =============================================
+!! 37. word comparisons: is
+!! =============================================
+assert(c is 10, "is comparison")
+
+!! =============================================
+!! 38. word comparisons: isnt
+!! =============================================
+assert(c isnt 5, "isnt comparison")
+
+!! =============================================
+!! 39. word comparisons: above
+!! =============================================
+assert(c above 5, "above")
+
+!! =============================================
+!! 40. word comparisons: below
+!! =============================================
+assert(c below 20, "below")
+
+!! =============================================
+!! 41. word comparisons: atleast
+!! =============================================
+assert(c atleast 10, "atleast")
+
+!! =============================================
+!! 42. word comparisons: atmost
+!! =============================================
+assert(c atmost 10, "atmost")
+
+!! =============================================
+!! 43. random between (tested above in #47)
+!! =============================================
+
+!! =============================================
+!! 44. smaller/bigger (min/max)
+!! =============================================
+set sm to smaller of 3, 7
+assert(sm == 3, "smaller")
+set bg to bigger of 3, 7
+assert(bg == 7, "bigger")
+
+!! =============================================
+!! 45. absolute
+!! =============================================
+set neg to 0 - 42
+assert(absolute of neg == 42, "absolute")
+
+!! =============================================
+!! 46. remainder (infix)
+!! =============================================
+set rem to 17 remainder 5
+assert(rem == 2, "remainder infix")
+
+!! =============================================
+!! 47. random between X and Y
+!! =============================================
+set r to random between 1 and 100
+assert(r atleast 1, "random min")
+assert(r atmost 100, "random max")
+
+!! =============================================
+!! 48. type of
+!! =============================================
+set tint to 42
+set tstr to "hello"
+set tarr to [1, 2]
+set tdict to {"k": 1}
+assert(type of tint == "int", "type of int")
+assert(type of tstr == "string", "type of string")
+assert(type of tarr == "array", "type of array")
+assert(type of tdict == "dict", "type of dict")
+
+!! =============================================
+!! 49. convert to text
+!! =============================================
+set num to 42
+set txt to convert num to text
+assert(txt == "42", "convert to text")
+
+!! =============================================
+!! 50. convert to number
+!! =============================================
+set s to "123"
+set nval to convert s to number
+assert(nval == 123, "convert to number")
+
+!! =============================================
+!! 51. length (expression)
+!! =============================================
+assert(length of "hello" == 5, "length string")
+assert(len([1, 2, 3]) == 3, "length array via len")
+
+!! =============================================
+!! 52. contains (expression)
+!! =============================================
+set cs to "hello world"
+assert(cs contains "world", "contains true")
+
+!! =============================================
+!! 53. has (expression - dict key check)
+!! =============================================
+set hd to {"key": 1}
+assert(hd has "key", "has true")
+
+!! =============================================
+!! 54. starts with
+!! =============================================
+set sw to "hello"
+assert(sw starts with "hel", "starts with")
+
+!! =============================================
+!! 55. ends with
+!! =============================================
+set ew to "hello"
+assert(ew ends with "llo", "ends with")
+
+!! =============================================
+!! 56. uppercase (statement form)
+!! =============================================
+set up to "hello"
+uppercase up
+assert(up == "HELLO", "uppercase")
+
+!! =============================================
+!! 57. lowercase (statement form)
+!! =============================================
+set lo to "WORLD"
+lowercase lo
+assert(lo == "world", "lowercase")
+
+!! =============================================
+!! 58. replace (function form)
+!! =============================================
+set rp to replace("hello world", "world", "seven")
+assert(rp == "hello seven", "replace")
+
+!! =============================================
+!! 59. split (function form)
+!! =============================================
+set sp to split("a,b,c", ",")
+assert(len(sp) == 3, "split count")
+assert(sp[0] == "a", "split first")
+
+!! =============================================
+!! 60. trim
+!! =============================================
+set trimmed to "  hi  "
+trim trimmed
+assert(trimmed == "hi", "trim")
+
+!! =============================================
+!! 61. define/give back (func alias)
+!! =============================================
+define double(n)
+    give back n * 2
+end
+assert(double(5) == 10, "define/give back")
+
+!! =============================================
+!! 62. call (function call statement)
+!! =============================================
+set cresult to 0
+define setit()
+    set cresult to 999
+end
+call setit()
+
+!! =============================================
+!! 63. throw (alias for error)
+!! =============================================
+set caught to 0
+try
+    throw "test error"
+catch e
+    set caught to 1
+end
+assert(caught == 1, "throw/catch")
+
+!! =============================================
+!! 64. file exists
+!! =============================================
+set fe to file "nonexistent_file_12345.txt" exists
+assert(fe == 0, "file exists false")
+
+!! =============================================
+!! 65. load file
+!! =============================================
+!! (skipped - needs actual file, tested via file I/O tests)
+
+!! =============================================
+!! 66. logical operators: and, or, not
+!! =============================================
+assert(1 and 1, "and true")
+assert(1 or 0, "or true")
+assert(not 0, "not true")
+
+!! =============================================
+!! 67. bitwise: band, bor, bxor, bnot, shl, shr
+!! =============================================
+assert(5 band 3 == 1, "band")
+assert(5 bor 3 == 7, "bor")
+assert(5 bxor 3 == 6, "bxor")
+assert(1 shl 3 == 8, "shl")
+assert(8 shr 3 == 1, "shr")
+
+!! =============================================
+!! 68. for loop (each alias)
+!! =============================================
+set forsum to 0
+for each [5, 10, 15] as item
+    set forsum to forsum + item
+done
+assert(forsum == 30, "for as loop")
+
+!! =============================================
+!! 69-70. nested loops with break/skip
+!! =============================================
+set outer to 0
+count from 0 to 3 as i
+    set inner to 0
+    count from 0 to 3 as j
+        if j == 2
+            break out
+        end
+        set inner to inner + 1
+    done
+    set outer to outer + inner
+done
+assert(outer == 6, "nested break")
+
+set skipcount to 0
+repeat 10 times as i
+    if i remainder 3 == 0
+        skip this
+    end
+    set skipcount to skipcount + 1
+done
+assert(skipcount == 6, "skip in repeat")
+
+say "=== ALL NATURAL MODE TESTS PASSED ==="

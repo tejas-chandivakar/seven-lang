@@ -22,8 +22,9 @@
 
 typedef struct {
     char *name;
-    LLVMValueRef alloca;   // stack slot
-    int is_string;         // 0=int, 1=string, 2=array, 3=dict, 4=object
+    LLVMValueRef alloca;   // stack slot (alloca) or LLVM global variable
+    int is_string;         // 0=int, 1=string, 2=array, 3=dict, 4=object, 5=float
+    int is_global;         // 1 = module-level global (readable from any function)
 } VarInfo;
 
 typedef struct {
@@ -112,6 +113,11 @@ typedef struct {
     // Classes
     ClassInfo classes[MAX_CLASSES];
     int class_count;
+
+    // Loop stack for break/continue
+    LLVMBasicBlockRef loop_break[64];
+    LLVMBasicBlockRef loop_cont[64];
+    int loop_depth;
 
     // Lexer ref
     Lexer *lex;

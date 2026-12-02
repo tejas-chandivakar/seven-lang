@@ -47,6 +47,29 @@ static const Keyword keywords[] = {
     {"class", TOK_CLASS}, {"new", TOK_NEW},
     {"mode", TOK_MODE}, {"hybrid", TOK_HYBRID}, {"natural", TOK_NATURAL},
     {"add", TOK_ADD}, {"from", TOK_FROM}, {"at", TOK_AT}, {"times", TOK_TIMES},
+    {"say", TOK_SAY}, {"warn", TOK_WARN}, {"save", TOK_SAVE},
+    {"increase", TOK_INCREASE}, {"decrease", TOK_DECREASE},
+    {"multiply", TOK_MULTIPLY}, {"divide", TOK_DIVIDE}, {"by", TOK_BY},
+    {"swap", TOK_SWAP}, {"check", TOK_CHECK}, {"otherwise", TOK_OTHERWISE},
+    {"unless", TOK_UNLESS}, {"keep", TOK_KEEP}, {"going", TOK_GOING},
+    {"for", TOK_FOR}, {"count", TOK_COUNT}, {"break", TOK_BREAKOUT},
+    {"skip", TOK_SKIP}, {"clear", TOK_CLEAR}, {"shuffle", TOK_SHUFFLE},
+    {"put", TOK_PUT}, {"into", TOK_INTO}, {"get", TOK_GET},
+    {"first", TOK_FIRST}, {"last", TOK_LAST}, {"of", TOK_OF},
+    {"keys", TOK_KEYS}, {"values", TOK_VALUES},
+    {"uppercase", TOK_UPPERCASE}, {"lowercase", TOK_LOWERCASE},
+    {"starts", TOK_STARTS}, {"ends", TOK_ENDS}, {"with", TOK_WITH},
+    {"define", TOK_DEFINE}, {"give", TOK_GIVE}, {"back", TOK_BACK},
+    {"call", TOK_CALL}, {"throw", TOK_THROW},
+    {"absolute", TOK_ABSOLUTE}, {"smaller", TOK_SMALLER}, {"bigger", TOK_BIGGER},
+    {"between", TOK_BETWEEN}, {"remainder", TOK_REMAINDER},
+    {"convert", TOK_CONVERT}, {"text", TOK_TEXT}, {"load", TOK_LOAD},
+    {"file", TOK_FILE}, {"secret", TOK_SECRET},
+    {"replace", TOK_REPLACE_KW}, {"split", TOK_SPLIT_KW}, {"length", TOK_LENGTH},
+    {"contains", TOK_CONTAINS_KW}, {"has", TOK_HAS},
+    {"sort", TOK_SORT_KW}, {"reverse", TOK_REVERSE_KW}, {"number", TOK_NUMBER_KW},
+    {"duplicates", TOK_DUPLICATES}, {"trim", TOK_TRIM_KW}, {"exists", TOK_EXISTS},
+    {"random", TOK_RANDOM}, {"type", TOK_TYPE_KW},
     {NULL, 0}
 };
 
@@ -325,6 +348,67 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_FROM: return "from";
         case TOK_AT: return "at";
         case TOK_TIMES: return "times";
+        case TOK_SAY: return "say";
+        case TOK_WARN: return "warn";
+        case TOK_SAVE: return "save";
+        case TOK_INCREASE: return "increase";
+        case TOK_DECREASE: return "decrease";
+        case TOK_MULTIPLY: return "multiply";
+        case TOK_DIVIDE: return "divide";
+        case TOK_BY: return "by";
+        case TOK_SWAP: return "swap";
+        case TOK_CHECK: return "check";
+        case TOK_OTHERWISE: return "otherwise";
+        case TOK_UNLESS: return "unless";
+        case TOK_KEEP: return "keep";
+        case TOK_GOING: return "going";
+        case TOK_FOR: return "for";
+        case TOK_COUNT: return "count";
+        case TOK_BREAKOUT: return "break";
+        case TOK_SKIP: return "skip";
+        case TOK_CLEAR: return "clear";
+        case TOK_SHUFFLE: return "shuffle";
+        case TOK_PUT: return "put";
+        case TOK_INTO: return "into";
+        case TOK_GET: return "get";
+        case TOK_FIRST: return "first";
+        case TOK_LAST: return "last";
+        case TOK_OF: return "of";
+        case TOK_KEYS: return "keys";
+        case TOK_VALUES: return "values";
+        case TOK_UPPERCASE: return "uppercase";
+        case TOK_LOWERCASE: return "lowercase";
+        case TOK_STARTS: return "starts";
+        case TOK_ENDS: return "ends";
+        case TOK_WITH: return "with";
+        case TOK_DEFINE: return "define";
+        case TOK_GIVE: return "give";
+        case TOK_BACK: return "back";
+        case TOK_CALL: return "call";
+        case TOK_THROW: return "throw";
+        case TOK_ABSOLUTE: return "absolute";
+        case TOK_SMALLER: return "smaller";
+        case TOK_BIGGER: return "bigger";
+        case TOK_BETWEEN: return "between";
+        case TOK_REMAINDER: return "remainder";
+        case TOK_CONVERT: return "convert";
+        case TOK_TEXT: return "text";
+        case TOK_LOAD: return "load";
+        case TOK_FILE: return "file";
+        case TOK_SECRET: return "secret";
+        case TOK_REPLACE_KW: return "replace";
+        case TOK_SPLIT_KW: return "split";
+        case TOK_LENGTH: return "length";
+        case TOK_CONTAINS_KW: return "contains";
+        case TOK_HAS: return "has";
+        case TOK_SORT_KW: return "sort";
+        case TOK_REVERSE_KW: return "reverse";
+        case TOK_NUMBER_KW: return "number";
+        case TOK_DUPLICATES: return "duplicates";
+        case TOK_TRIM_KW: return "trim";
+        case TOK_EXISTS: return "exists";
+        case TOK_RANDOM: return "random";
+        case TOK_TYPE_KW: return "type";
         case TOK_NEWLINE: return "newline";
         case TOK_EOF: return "EOF";
         default: return "?";

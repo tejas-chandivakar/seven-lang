@@ -255,6 +255,23 @@
 - [x] Runtime: `repeat`, `step`, `remove_ret`, `insert_ret` helpers
 - [x] 29/29 core tests passing (vars, math, if, func, loops, string, array, OOP, bitwise, try/catch, or-if, variadic, assertions, natural mode)
 
+## Phase 16 — Polish & Ship (COMPLETE)
+**Goal:** Fix type coercion bugs, improve robustness for real programs
+
+- [x] Return statement i64 coercion (functions always return i64)
+- [x] String comparison ptr coercion (i64 ↔ ptr for `==` / `is` / `isnt`)
+- [x] Array/dict/string subscript ptr coercion (val_to_ptr for all runtime calls)
+- [x] Dict growth beyond 16 entries (realloc + return new pointer)
+- [x] `assert` supports both `assert(cond, msg)` and `assert expr` forms
+- [x] If/while/assert truthiness coercion (val_to_i64 before ICmp)
+- [x] Forward function references (predeclare_functions + reuse in compile_func_def)
+- [x] Float support: literals, arithmetic, unary neg, builtins (floor/ceil/round/sqrt/pow)
+- [x] C FFI via `extern` declarations
+- [x] Global variable scoping with real LLVM globals
+- [x] `not` operator in expression chain
+- [x] 79/85 tests passing (93% — remaining 6 need `use` module system or Unix paths)
+- [x] Version bump to v1.5
+
 ---
 
 ## Future — Performance

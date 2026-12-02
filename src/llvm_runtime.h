@@ -58,7 +58,7 @@ void seven_arr_remove(int64_t *arr, int64_t idx);
 // Keys are char* cast to int64_t, values are int64_t
 int64_t *seven_dict_new(void);
 int64_t seven_dict_len(int64_t *dict);
-void seven_dict_set(int64_t *dict, const char *key, int64_t val);
+int64_t *seven_dict_set(int64_t *dict, const char *key, int64_t val);
 int64_t seven_dict_get(int64_t *dict, const char *key);
 int64_t seven_dict_has(int64_t *dict, const char *key);
 void seven_dict_remove(int64_t *dict, const char *key);
@@ -102,6 +102,8 @@ void seven_show_int(int64_t val);
 void seven_show_str(const char *s);
 void seven_show_val(int64_t val);
 void seven_show_float(double d);
+void seven_show_raw(const char *s);
+void seven_show_raw_val(int64_t val);
 
 // ---- Float support ----
 char *seven_float_to_str(double d);
@@ -145,5 +147,7 @@ int64_t *seven_arr_step(int64_t *arr, int64_t step);
 char *seven_str_repeat(const char *s, int64_t n);
 int64_t seven_arr_remove_ret(int64_t *arr, int64_t idx);
 int64_t *seven_arr_insert_ret(int64_t *arr, int64_t idx, int64_t val);
+void seven_arr_clear(int64_t *arr);
+void seven_arr_shuffle(int64_t *arr);
 
 #endif

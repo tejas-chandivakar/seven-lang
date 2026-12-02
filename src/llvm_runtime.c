@@ -423,18 +423,26 @@ int64_t seven_dict_len(int64_t *dict) {
     return dict ? dict[0] : 0;
 }
 
-void seven_dict_set(int64_t *dict, const char *key, int64_t val) {
-    if (!dict || !key) return;
+int64_t *seven_dict_set(int64_t *dict, const char *key, int64_t val) {
+    if (!dict || !key) return dict;
     int64_t slot = dict_find_slot(dict, key);
     if (slot >= 0) {
         dict[2 + slot * 2 + 1] = val;
-        return;
+        return dict;
     }
     int64_t count = dict[0];
-    if (count >= dict[1]) return;
+    int64_t cap = dict[1];
+    if (count >= cap) {
+        int64_t new_cap = cap * 2;
+        dict = realloc(dict, sizeof(int64_t) * (2 + new_cap * 2));
+        if (!dict) return NULL;
+        for (int64_t i = cap * 2; i < new_cap * 2; i++) dict[2 + i] = 0;
+        dict[1] = new_cap;
+    }
     dict[2 + count * 2] = (int64_t)(uintptr_t)strdup(key);
     dict[2 + count * 2 + 1] = val;
     dict[0] = count + 1;
+    return dict;
 }
 
 int64_t seven_dict_get(int64_t *dict, const char *key) {
@@ -486,11 +494,11 @@ int64_t *seven_dict_merge(int64_t *a, int64_t *b) {
     int64_t *r = seven_dict_new();
     if (a) {
         for (int64_t i = 0; i < a[0]; i++)
-            seven_dict_set(r, (char *)(uintptr_t)a[2 + i * 2], a[2 + i * 2 + 1]);
+            r = seven_dict_set(r, (char *)(uintptr_t)a[2 + i * 2], a[2 + i * 2 + 1]);
     }
     if (b) {
         for (int64_t i = 0; i < b[0]; i++)
-            seven_dict_set(r, (char *)(uintptr_t)b[2 + i * 2], b[2 + i * 2 + 1]);
+            r = seven_dict_set(r, (char *)(uintptr_t)b[2 + i * 2], b[2 + i * 2 + 1]);
     }
     return r;
 }
@@ -685,6 +693,28 @@ void seven_show_str(const char *s) {
     printf("%s\n", s ? s : "");
 }
 
+void seven_show_raw(const char *s) {
+    printf("%s", s ? s : "");
+}
+
+void seven_show_raw_val(int64_t val) {
+    // Same heuristic as seven_show_val but without a trailing newline
+    if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+            const char *s = (const char *)(uintptr_t)val;
+            int looks_like_string = 1;
+            for (int i = 0; i < 4 && s[i] != '\0'; i++) {
+                unsigned char c = (unsigned char)s[i];
+                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') { looks_like_string = 0; break; }
+            }
+            if (looks_like_string && s[0] != '\0') { printf("%s", s); return; }
+        }
+#endif
+    }
+    printf("%" PRId64, val);
+}
+
 void seven_show_float(double d) {
     // Print cleanly: integers-as-floats without trailing zeros, else up to 6 sig digits
     if (d == (long long)d && d < 1e15 && d > -1e15) {
@@ -853,12 +883,14 @@ int64_t *seven_str_split(const char *s, const char *delim) {
 // ---- type() ----
 
 const char *seven_type(int64_t val, int kind) {
+    (void)val;
     switch (kind) {
-        case 0: return "integer";
+        case 0: return "int";
         case 1: return "string";
         case 2: return "array";
         case 3: return "dict";
         case 4: return "object";
+        case 5: return "float";
         default: return "unknown";
     }
 }
@@ -894,4 +926,20 @@ int64_t *seven_lines(const char *path) {
     }
     fclose(f);
     return arr;
+}
+
+void seven_arr_clear(int64_t *arr) {
+    if (!arr) return;
+    arr[0] = 0;
+}
+
+void seven_arr_shuffle(int64_t *arr) {
+    if (!arr || arr[0] < 2) return;
+    int64_t n = arr[0];
+    for (int64_t i = n - 1; i > 0; i--) {
+        int64_t j = rand() % (i + 1);
+        int64_t tmp = arr[2 + i];
+        arr[2 + i] = arr[2 + j];
+        arr[2 + j] = tmp;
+    }
 }

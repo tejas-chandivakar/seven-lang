@@ -292,12 +292,12 @@ show "=== test 3: operators ==="
 lex_run("if x >= 10 and y != 0")
 assert tok_types[0] == TOK_KEYWORD
 assert tok_vals[0] == "if"
-assert tok_types[3] == TOK_OP
-assert tok_vals[3] == ">="
-assert tok_types[5] == TOK_KEYWORD
-assert tok_vals[5] == "and"
-assert tok_types[7] == TOK_OP
-assert tok_vals[7] == "!="
+assert tok_types[2] == TOK_OP
+assert tok_vals[2] == ">="
+assert tok_types[4] == TOK_KEYWORD
+assert tok_vals[4] == "and"
+assert tok_types[6] == TOK_OP
+assert tok_vals[6] == "!="
 show "PASS"
 
 !! Reset

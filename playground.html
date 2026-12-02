@@ -265,8 +265,11 @@
                 const first = firstWord(t.text);
                 if (endKeywords && endKeywords.includes(first)) break;
                 // also break on these when they appear as block terminators
-                if (endKeywords && (first === 'else' || first === 'elif' || first === 'orif' || first === 'catch' || first === 'case' || first === 'when')) {
+                if (endKeywords && (first === 'else' || first === 'elif' || first === 'orif' || first === 'catch' || first === 'case' || first === 'when' || first === 'otherwise')) {
                     if (endKeywords.includes(first)) break;
+                }
+                if (endKeywords && t.text.startsWith('otherwise')) {
+                    if (endKeywords.includes('otherwise')) break;
                 }
                 // check for "or if"
                 if (endKeywords && t.text.startsWith('or if')) {
@@ -293,8 +296,16 @@
             if (fw === 'ask') { advance(); return { type: 'ask', expr: text.substring(4).trim(), line: t.line }; }
             if (fw === 'secret') { advance(); return { type: 'ask', expr: text.substring(7).trim(), line: t.line }; }
             if (fw === 'err') { advance(); return { type: 'err_out', expr: text.substring(4).trim(), line: t.line }; }
-            if (fw === 'skip') { advance(); return { type: 'skip', line: t.line }; }
+            if (fw === 'skip') {
+                // "skip this" = continue alias
+                if (text === 'skip this' || text === 'skip') { advance(); return { type: 'skip', line: t.line }; }
+                advance(); return { type: 'skip', line: t.line };
+            }
             if (fw === 'stop') { advance(); return { type: 'stop', line: t.line }; }
+            // "say" = show alias
+            if (fw === 'say') { advance(); return { type: 'show', expr: text.substring(4).trim(), line: t.line }; }
+            // "break out" = stop alias
+            if (text === 'break out') { advance(); return { type: 'stop', line: t.line }; }
             if (fw === 'const') {
                 advance();
                 const rest = text.substring(6).trim();
@@ -303,19 +314,85 @@
                 return { type: 'noop' };
             }
             if (fw === 'if') return parseIf();
+            if (fw === 'check') return parseIf(); // "check if ..." → parseIf handles stripping
             if (fw === 'match') return parseMatch();
             if (fw === 'repeat') return parseRepeat();
             if (fw === 'while') return parseWhile();
             if (fw === 'each') return parseEach();
+            if (fw === 'for') {
+                // "for each LIST as VAR" → skip 'for', parse as each
+                if (text.match(/^for\s+each\s+/)) {
+                    advance();
+                    // rewrite token text to remove 'for '
+                    const fakeToken = { line: t.line, indent: t.indent, text: text.substring(4).trim() };
+                    tokens.splice(pos, 0, fakeToken);
+                    return parseEach();
+                }
+                advance();
+                return { type: 'expr', expr: text, line: t.line };
+            }
             if (fw === 'class') return parseClass();
             if (fw === 'func') return parseFunc();
+            if (fw === 'define') return parseDefine();
             if (fw === 'return') { advance(); return { type: 'return', expr: text.substring(7).trim(), line: t.line }; }
+            // "give back" = return alias
+            if (text.startsWith('give back ')) { advance(); return { type: 'return', expr: text.substring(10).trim(), line: t.line }; }
             if (fw === 'try') return parseTryCatch();
             if (fw === 'error') { advance(); return { type: 'error', expr: text.substring(6).trim(), line: t.line }; }
+            // "throw" = error alias
+            if (fw === 'throw') { advance(); return { type: 'error', expr: text.substring(6).trim(), line: t.line }; }
             if (fw === 'mode') { advance(); return { type: 'mode', value: text.substring(5).trim(), line: t.line }; }
             if (fw === 'assert') { advance(); return { type: 'assert', expr: text.substring(7).trim(), line: t.line }; }
             if (fw === 'end' || fw === 'done') { advance(); return { type: 'noop' }; }
-            // Natural mode commands
+            // "unless COND" → negated if
+            if (fw === 'unless') return parseUnless();
+            // "keep going while COND" → while alias
+            if (text.startsWith('keep going while ')) return parseKeepGoing();
+            // "count from X to Y as i" → counted for loop
+            if (text.startsWith('count from ')) return parseCountFrom();
+            // "set X to Y" → assignment
+            { const nm = text.match(/^set\s+(\w+)\s+to\s+(.+)$/);
+              if (nm) { advance(); return { type: 'assign', name: nm[1], expr: nm[2], line: t.line }; } }
+            // "increase X by Y" → compound add
+            { const nm = text.match(/^increase\s+(\w+)\s+by\s+(.+)$/);
+              if (nm) { advance(); return { type: 'nat_compound', name: nm[1], op: '+', expr: nm[2], line: t.line }; } }
+            // "decrease X by Y" → compound sub
+            { const nm = text.match(/^decrease\s+(\w+)\s+by\s+(.+)$/);
+              if (nm) { advance(); return { type: 'nat_compound', name: nm[1], op: '-', expr: nm[2], line: t.line }; } }
+            // "multiply X by Y" → compound mul
+            { const nm = text.match(/^multiply\s+(\w+)\s+by\s+(.+)$/);
+              if (nm) { advance(); return { type: 'nat_compound', name: nm[1], op: '*', expr: nm[2], line: t.line }; } }
+            // "divide X by Y" → compound div
+            { const nm = text.match(/^divide\s+(\w+)\s+by\s+(.+)$/);
+              if (nm) { advance(); return { type: 'nat_compound', name: nm[1], op: '/', expr: nm[2], line: t.line }; } }
+            // "swap X and Y"
+            { const nm = text.match(/^swap\s+(\w+)\s+and\s+(\w+)$/);
+              if (nm) { advance(); return { type: 'nat_swap', a: nm[1], b: nm[2], line: t.line }; } }
+            // "call funcname(args)"
+            if (fw === 'call') { advance(); return { type: 'expr', expr: text.substring(5).trim(), line: t.line }; }
+            // "put VALUE into DICT at KEY"
+            { const nm = text.match(/^put\s+(.+)\s+into\s+(\w+)\s+at\s+(.+)$/);
+              if (nm) { advance(); return { type: 'nat_put', value: nm[1], target: nm[2], key: nm[3], line: t.line }; } }
+            // "get first from LIST save to VAR"
+            { const nm = text.match(/^get\s+first\s+from\s+(\w+)\s+save\s+to\s+(\w+)$/);
+              if (nm) { advance(); return { type: 'nat_get_first', source: nm[1], target: nm[2], line: t.line }; } }
+            // "get last from LIST save to VAR"
+            { const nm = text.match(/^get\s+last\s+from\s+(\w+)\s+save\s+to\s+(\w+)$/);
+              if (nm) { advance(); return { type: 'nat_get_last', source: nm[1], target: nm[2], line: t.line }; } }
+            // "get KEY from DICT save to VAR"
+            { const nm = text.match(/^get\s+(.+)\s+from\s+(\w+)\s+save\s+to\s+(\w+)$/);
+              if (nm) { advance(); return { type: 'nat_get_key', key: nm[1], source: nm[2], target: nm[3], line: t.line }; } }
+            // "clear X"
+            if (fw === 'clear') { advance(); return { type: 'nat_clear', target: text.substring(6).trim(), line: t.line }; }
+            // "shuffle X"
+            if (fw === 'shuffle') { advance(); return { type: 'nat_shuffle', target: text.substring(8).trim(), line: t.line }; }
+            // "uppercase X"
+            if (fw === 'uppercase') { advance(); return { type: 'nat_uppercase', target: text.substring(10).trim(), line: t.line }; }
+            // "lowercase X"
+            if (fw === 'lowercase') { advance(); return { type: 'nat_lowercase', target: text.substring(10).trim(), line: t.line }; }
+            // "trim X"
+            if (fw === 'trim') { advance(); return { type: 'nat_trim', target: text.substring(5).trim(), line: t.line }; }
+            // Natural mode array commands
             { const nm = text.match(/^add\s+(.+)\s+to\s+(\w+)$/);
               if (nm) { advance(); return { type: 'nat_add', value: nm[1], target: nm[2], line: t.line }; } }
             { const nm = text.match(/^pop\s+from\s+(\w+)$/);
@@ -346,9 +423,16 @@
         }
 
         function parseIf() {
-            const t = advance(); // consume 'if'
-            const condition = t.text.substring(3).trim();
-            const body = parseBlock(['elif', 'orif', 'or if', 'else', 'end', 'done']);
+            const t = advance(); // consume 'if' or 'check if'
+            let condition;
+            if (t.text.startsWith('check if ')) {
+                condition = t.text.substring(9).trim();
+            } else if (t.text.startsWith('check ')) {
+                condition = t.text.substring(6).trim();
+            } else {
+                condition = t.text.substring(3).trim();
+            }
+            const body = parseBlock(['elif', 'orif', 'or if', 'else', 'otherwise', 'end', 'done']);
             const branches = [{ condition, body }];
             while (pos < tokens.length) {
                 const p = peek();
@@ -356,19 +440,19 @@
                 if (p.text.startsWith('or if ')) {
                     advance();
                     const cond = p.text.substring(6).trim();
-                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'end', 'done']);
+                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'otherwise', 'end', 'done']);
                     branches.push({ condition: cond, body: b });
                 } else if (firstWord(p.text) === 'orif') {
                     advance();
                     const cond = p.text.substring(5).trim();
-                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'end', 'done']);
+                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'otherwise', 'end', 'done']);
                     branches.push({ condition: cond, body: b });
                 } else if (firstWord(p.text) === 'elif') {
                     advance();
                     const cond = p.text.substring(5).trim();
-                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'end', 'done']);
+                    const b = parseBlock(['elif', 'orif', 'or if', 'else', 'otherwise', 'end', 'done']);
                     branches.push({ condition: cond, body: b });
-                } else if (firstWord(p.text) === 'else') {
+                } else if (firstWord(p.text) === 'else' || firstWord(p.text) === 'otherwise') {
                     advance();
                     const b = parseBlock(['end', 'done']);
                     branches.push({ condition: null, body: b });
@@ -529,6 +613,59 @@
             return { type: 'trycatch', tryBody, catchVar, catchBody, line: t.line };
         }
 
+        // "define funcname(args)" — alias for func
+        function parseDefine() {
+            const t = advance();
+            const rest = t.text.substring(7).trim(); // skip 'define '
+            const m = rest.match(/^(\w+)\s*\(([^)]*)\)$/);
+            if (!m) return { type: 'noop', line: t.line };
+            const name = m[1];
+            const paramStr = m[2].trim();
+            const params = [];
+            let isVariadic = false;
+            let variadicName = '';
+            if (paramStr) {
+                for (const p of paramStr.split(',')) {
+                    const pt = p.trim();
+                    if (pt.startsWith('many ')) { isVariadic = true; variadicName = pt.substring(5).trim(); }
+                    else if (pt.includes('=')) { const [pn, pv] = pt.split('=').map(x => x.trim()); params.push({ name: pn, default: pv }); }
+                    else params.push({ name: pt, default: null });
+                }
+            }
+            const body = parseBlock(['end', 'done']);
+            if (pos < tokens.length && (firstWord(peek().text) === 'end' || firstWord(peek().text) === 'done')) advance();
+            return { type: 'func', name, params, isVariadic, variadicName, body, line: t.line };
+        }
+
+        // "unless COND" — negated if
+        function parseUnless() {
+            const t = advance();
+            const condition = t.text.substring(7).trim();
+            const body = parseBlock(['end', 'done']);
+            if (pos < tokens.length && (firstWord(peek().text) === 'end' || firstWord(peek().text) === 'done')) advance();
+            return { type: 'unless', condition, body, line: t.line };
+        }
+
+        // "keep going while COND"
+        function parseKeepGoing() {
+            const t = advance();
+            const condition = t.text.substring(17).trim(); // skip 'keep going while '
+            const body = parseBlock(['end', 'done']);
+            if (pos < tokens.length && (firstWord(peek().text) === 'end' || firstWord(peek().text) === 'done')) advance();
+            return { type: 'while', condition, body, line: t.line };
+        }
+
+        // "count from X to Y as i"
+        function parseCountFrom() {
+            const t = advance();
+            const rest = t.text.substring(11).trim(); // skip 'count from '
+            const m = rest.match(/^(.+?)\s+to\s+(.+?)\s+as\s+(\w+)$/);
+            if (!m) return { type: 'noop', line: t.line };
+            const body = parseBlock(['end', 'done']);
+            if (pos < tokens.length && (firstWord(peek().text) === 'end' || firstWord(peek().text) === 'done')) advance();
+            return { type: 'count_from', from: m[1], to: m[2], varName: m[3], body, line: t.line };
+        }
+
         return parseBlock(null);
     }
 
@@ -604,6 +741,10 @@
             return val ? 0 : 1;
         }
 
+        // "random between X and Y" — must be before 'and' split
+        { const rm = expr.match(/^random\s+between\s+(.+?)\s+and\s+(.+)$/);
+          if (rm) { const lo = evalExpr(rm[1], env); const hi = evalExpr(rm[2], env); return Math.floor(Math.random() * (hi - lo + 1)) + lo; } }
+
         // Binary operators (lowest precedence first)
         // or / and
         let split;
@@ -625,12 +766,48 @@
             return 0;
         }
 
+        // Natural mode word operators
+        split = splitBinaryOp(expr, [' equals ', ' isnt ', ' above ', ' below ', ' atleast ', ' atmost ']);
+        if (split) {
+            const l = evalExpr(split.left, env);
+            const r = evalExpr(split.right, env);
+            switch (split.op) {
+                case ' equals ': return l == r ? 1 : 0;
+                case ' isnt ': return l != r ? 1 : 0;
+                case ' above ': return l > r ? 1 : 0;
+                case ' below ': return l < r ? 1 : 0;
+                case ' atleast ': return l >= r ? 1 : 0;
+                case ' atmost ': return l <= r ? 1 : 0;
+            }
+        }
+
         // 'is' operator (equality)
         split = splitBinaryOp(expr, [' is ']);
         if (split) {
             const l = evalExpr(split.left, env);
             const r = evalExpr(split.right, env);
             return l == r ? 1 : 0;
+        }
+
+        // Natural infix: contains, has, starts with, ends with
+        split = splitBinaryOp(expr, [' starts with ', ' ends with ', ' contains ', ' has ']);
+        if (split) {
+            const l = evalExpr(split.left, env);
+            const r = evalExpr(split.right, env);
+            switch (split.op) {
+                case ' contains ': {
+                    if (typeof l === 'string') return l.includes(String(r)) ? 1 : 0;
+                    if (Array.isArray(l)) return l.includes(r) ? 1 : 0;
+                    return 0;
+                }
+                case ' has ': {
+                    if (typeof l === 'object' && !Array.isArray(l) && l !== null) return (stringify(r) in l) ? 1 : 0;
+                    if (typeof l === 'string') return l.includes(String(r)) ? 1 : 0;
+                    return 0;
+                }
+                case ' starts with ': return String(l).startsWith(String(r)) ? 1 : 0;
+                case ' ends with ': return String(l).endsWith(String(r)) ? 1 : 0;
+            }
         }
 
         // Comparison
@@ -673,11 +850,57 @@
             return l % r;
         }
 
+        // remainder infix operator
+        split = splitBinaryOp(expr, [' remainder ']);
+        if (split) {
+            return evalExpr(split.left, env) % evalExpr(split.right, env);
+        }
+
+        // Bitwise operators
+        split = splitBinaryOp(expr, [' band ', ' bor ', ' bxor ', ' shl ', ' shr ']);
+        if (split) {
+            const l = evalExpr(split.left, env);
+            const r = evalExpr(split.right, env);
+            switch (split.op) {
+                case ' band ': return l & r;
+                case ' bor ': return l | r;
+                case ' bxor ': return l ^ r;
+                case ' shl ': return l << r;
+                case ' shr ': return l >> r;
+            }
+        }
+
         // Power operator
         split = splitBinaryOp(expr, [' ** ']);
         if (split) {
             return Math.pow(evalExpr(split.left, env), evalExpr(split.right, env));
         }
+
+        // --- Natural mode unary keyword expressions (after all binary splits) ---
+        // "type of X"
+        { const tm = expr.match(/^type\s+of\s+(.+)$/);
+          if (tm) { const v = evalExpr(tm[1], env); if (Array.isArray(v)) return 'array'; if (typeof v === 'object' && v !== null) return 'dict'; if (typeof v === 'number') return (v === Math.floor(v)) ? 'int' : 'float'; return typeof v; } }
+        // "convert X to text"
+        { const cm = expr.match(/^convert\s+(.+?)\s+to\s+text$/);
+          if (cm) return stringify(evalExpr(cm[1], env)); }
+        // "convert X to number"
+        { const cm = expr.match(/^convert\s+(.+?)\s+to\s+number$/);
+          if (cm) { const v = evalExpr(cm[1], env); return typeof v === 'number' ? v : (parseFloat(v) || 0); } }
+        // "length of X"
+        { const lm = expr.match(/^length\s+of\s+(.+)$/);
+          if (lm) { const v = evalExpr(lm[1], env); if (typeof v === 'string') return v.length; if (Array.isArray(v)) return v.length; if (typeof v === 'object' && v !== null) return Object.keys(v).length; return 0; } }
+        // "smaller of X, Y"
+        { const sm = expr.match(/^smaller\s+of\s+(.+?),\s*(.+)$/);
+          if (sm) return Math.min(evalExpr(sm[1], env), evalExpr(sm[2], env)); }
+        // "bigger of X, Y"
+        { const bm = expr.match(/^bigger\s+of\s+(.+?),\s*(.+)$/);
+          if (bm) return Math.max(evalExpr(bm[1], env), evalExpr(bm[2], env)); }
+        // "absolute of X"
+        { const am = expr.match(/^absolute\s+of\s+(.+)$/);
+          if (am) return Math.abs(evalExpr(am[1], env)); }
+        // 'file "X" exists' → always 0 in browser
+        { const fm = expr.match(/^file\s+(.+)\s+exists$/);
+          if (fm) return 0; }
 
         // Unary minus
         if (expr.startsWith('-') && /^-\w/.test(expr)) {
@@ -1436,6 +1659,103 @@
                 }
                 break;
             }
+            case 'nat_compound': {
+                const cur = env.get(stmt.name);
+                const val = evalExpr(stmt.expr, env);
+                switch (stmt.op) {
+                    case '+': env.set(stmt.name, cur + val); break;
+                    case '-': env.set(stmt.name, cur - val); break;
+                    case '*': env.set(stmt.name, cur * val); break;
+                    case '/': env.set(stmt.name, val !== 0 ? cur / val : 0); break;
+                }
+                break;
+            }
+            case 'nat_swap': {
+                const va = env.get(stmt.a);
+                const vb = env.get(stmt.b);
+                env.set(stmt.a, vb);
+                env.set(stmt.b, va);
+                break;
+            }
+            case 'unless': {
+                if (!evalExpr(stmt.condition, env)) {
+                    execBlock(stmt.body, env);
+                }
+                break;
+            }
+            case 'count_from': {
+                const from = Math.floor(evalExpr(stmt.from, env));
+                const to = Math.floor(evalExpr(stmt.to, env));
+                for (let i = from; i < to; i++) {
+                    env.tick();
+                    env.set(stmt.varName, i);
+                    try { execBlock(stmt.body, env); }
+                    catch (e) { if (e instanceof SkipSignal) continue; if (e instanceof StopSignal) break; throw e; }
+                }
+                break;
+            }
+            case 'nat_put': {
+                const dict = env.get(stmt.target);
+                const key = evalExpr(stmt.key, env);
+                const val = evalExpr(stmt.value, env);
+                if (typeof dict === 'object' && dict !== null) {
+                    dict[stringify(key)] = val;
+                }
+                break;
+            }
+            case 'nat_get_first': {
+                const src = env.get(stmt.source);
+                env.set(stmt.target, Array.isArray(src) && src.length > 0 ? src[0] : 0);
+                break;
+            }
+            case 'nat_get_last': {
+                const src = env.get(stmt.source);
+                env.set(stmt.target, Array.isArray(src) && src.length > 0 ? src[src.length - 1] : 0);
+                break;
+            }
+            case 'nat_get_key': {
+                const src = env.get(stmt.source);
+                const key = evalExpr(stmt.key, env);
+                if (typeof src === 'object' && !Array.isArray(src) && src !== null) {
+                    env.set(stmt.target, src[stringify(key)] !== undefined ? src[stringify(key)] : 0);
+                } else {
+                    env.set(stmt.target, 0);
+                }
+                break;
+            }
+            case 'nat_clear': {
+                const obj = env.get(stmt.target);
+                if (Array.isArray(obj)) { obj.length = 0; }
+                else if (typeof obj === 'object' && obj !== null) {
+                    for (const k of Object.keys(obj)) delete obj[k];
+                }
+                break;
+            }
+            case 'nat_shuffle': {
+                const arr = env.get(stmt.target);
+                if (Array.isArray(arr)) {
+                    for (let i = arr.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [arr[i], arr[j]] = [arr[j], arr[i]];
+                    }
+                }
+                break;
+            }
+            case 'nat_uppercase': {
+                const v = env.get(stmt.target);
+                if (typeof v === 'string') env.set(stmt.target, v.toUpperCase());
+                break;
+            }
+            case 'nat_lowercase': {
+                const v = env.get(stmt.target);
+                if (typeof v === 'string') env.set(stmt.target, v.toLowerCase());
+                break;
+            }
+            case 'nat_trim': {
+                const v = env.get(stmt.target);
+                if (typeof v === 'string') env.set(stmt.target, v.trim());
+                break;
+            }
             case 'expr': {
                 evalExpr(stmt.expr, env);
                 break;
@@ -1759,17 +2079,41 @@ show "After remove: " + str(keys(person))`,
             file: "natural.seven",
             code: `mode natural
 
-!! English-like syntax
-fruits = ["apple", "banana", "cherry"]
+!! Natural mode — English-like syntax
+set name to "SEVEN"
+say "Welcome to " + name + "!"
 
-show "I have " + len(fruits) + " fruits"
+set x to 10
+increase x by 5
+say "x = " + x
 
-each fruits as i, fruit
-    show str(i + 1) + ". " + fruit
+set fruits to ["apple", "banana"]
+add "cherry" to fruits
+say "Fruits: " + str(fruits)
+
+!! Loops
+count from 1 to 4 as i
+    say "count: " + i
+done
+
+!! Conditionals
+set score to 85
+check if score above 90
+    say "A grade"
+otherwise
+    say "Keep going!"
 end
 
-push(fruits, "date")
-show "Now I have " + len(fruits)`,
+!! Functions
+define square(n)
+    give back n * n
+end
+say "5 squared = " + square(5)
+
+!! Word comparisons
+assert(x equals 15, "equals works")
+assert(x above 10, "above works")
+say "All natural mode features work!"`,
         },
         oop: {
             file: "oop.seven",

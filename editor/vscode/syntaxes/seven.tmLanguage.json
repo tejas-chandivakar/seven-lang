@@ -6,6 +6,7 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
+    { "include": "#keywords-natural" },
     { "include": "#keywords-control" },
     { "include": "#keywords-io" },
     { "include": "#keywords-declaration" },
@@ -41,6 +42,10 @@
             {
               "name": "constant.character.escape.seven",
               "match": "\\\\[nrt\\\\\"0]"
+            },
+            {
+              "name": "variable.other.interpolation.seven",
+              "match": "\\{[a-zA-Z_][a-zA-Z0-9_]*\\}"
             }
           ]
         }
@@ -66,11 +71,27 @@
         }
       ]
     },
+    "keywords-natural": {
+      "patterns": [
+        {
+          "name": "keyword.control.natural.seven",
+          "match": "\\b(say|check|otherwise|unless|keep going while|count from|for each|define|give back|call|throw|break out|skip this)\\b"
+        },
+        {
+          "name": "keyword.operator.natural.seven",
+          "match": "\\b(set|to|increase|decrease|multiply|divide|by|swap|put|into|save|from|clear|shuffle|uppercase|lowercase)\\b"
+        },
+        {
+          "name": "keyword.operator.natural.expression.seven",
+          "match": "\\b(type of|length of|absolute of|smaller of|bigger of|convert|random between|contains|has|starts with|ends with|remainder|band|bor|bxor|shl|shr)\\b"
+        }
+      ]
+    },
     "keywords-control": {
       "patterns": [
         {
           "name": "keyword.control.seven",
-          "match": "\\b(if|elif|or if|else|end|while|repeat|each|in|as|at|match|case|try|catch|done|error|return|break|continue|stop|skip|times)\\b"
+          "match": "\\b(if|elif|or if|else|end|while|repeat|each|in|as|at|match|case|try|catch|done|error|return|break|continue|stop|skip|times|use|class|extends|new|self)\\b"
         }
       ]
     },
@@ -78,7 +99,7 @@
       "patterns": [
         {
           "name": "keyword.other.io.seven",
-          "match": "\\b(show|ask|err|write|read|secret)\\b"
+          "match": "\\b(show|ask|err|write|read|secret|append|delete)\\b"
         }
       ]
     },
@@ -86,7 +107,7 @@
       "patterns": [
         {
           "name": "keyword.other.declaration.seven",
-          "match": "\\b(func|many|set|mode|hybrid|natural)\\b"
+          "match": "\\b(func|many|mode|hybrid|natural|extern|const|assert)\\b"
         }
       ]
     },
@@ -102,7 +123,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.seven",
-          "match": "\\b(len|push|pop|slice|reverse|step|abs|min|max|sqrt|random|type|sort|join|range|str|int|ord|chr|substr|exit|replace|upper|lower|trim|find|count|pad|pow|clamp|sign|gcd|sum|avg|fill|concat|unique|insert|remove|hex|bin|bool|number|exists|append|delete|lines|time|clock|sleep|args|env|system)\\s*\\("
+          "match": "\\b(len|push|pop|slice|reverse|step|abs|min|max|sqrt|random|type|sort|join|range|str|int|ord|chr|substr|exit|replace|upper|lower|trim|find|count|pad|pow|clamp|sign|gcd|sum|avg|fill|concat|unique|insert|remove|hex|bin|bool|number|exists|append|delete|lines|time|clock|sleep|args|env|system|char_at|split|map_new|map_get|map_set|map_keys|map_values|map_has)\\s*\\("
         }
       ]
     },
@@ -110,7 +131,7 @@
       "patterns": [
         {
           "name": "support.function.method.seven",
-          "match": "\\.(upper|lower|trim|contains|equals|replace|len|startswith|endswith|index|split|repeat)\\s*\\("
+          "match": "\\.(upper|lower|trim|contains|equals|replace|len|startswith|endswith|index|split|repeat|push|pop|sort|reverse|join|slice|find|keys|values|has)\\s*\\("
         }
       ]
     },
@@ -127,6 +148,10 @@
         {
           "name": "keyword.operator.comparison.seven",
           "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.bitwise.seven",
+          "match": "&|\\||\\^|~|<<|>>"
         },
         {
           "name": "keyword.operator.arithmetic.seven",

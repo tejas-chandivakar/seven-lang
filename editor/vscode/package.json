@@ -2,7 +2,7 @@
   "name": "seven-language",
   "displayName": "SEVEN Language",
   "description": "Syntax highlighting for the SEVEN programming language",
-  "version": "0.2.0",
+  "version": "1.5.0",
   "publisher": "tejas-chandivakar",
   "engines": {
     "vscode": "^1.70.0"

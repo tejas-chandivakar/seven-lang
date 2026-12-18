@@ -37,6 +37,15 @@
     ],
     "description": "Repeat N times"
   },
+  "Repeat with index": {
+    "prefix": "repeati",
+    "body": [
+      "repeat ${1:n} times as ${2:i}",
+      "    ${3:body}",
+      "end"
+    ],
+    "description": "Repeat N times with index variable"
+  },
   "Each loop": {
     "prefix": "each",
     "body": [
@@ -75,6 +84,40 @@
     ],
     "description": "Try-catch block"
   },
+  "Match block": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value}",
+      "    case ${2:pattern}",
+      "        ${3:body}",
+      "    case else",
+      "        ${4:default}",
+      "end"
+    ],
+    "description": "Match/switch block"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}",
+      "    func init(self${2:, params})",
+      "        ${3:body}",
+      "    end",
+      "end"
+    ],
+    "description": "Class definition"
+  },
+  "Class extends": {
+    "prefix": "classext",
+    "body": [
+      "class ${1:Name} extends ${2:Parent}",
+      "    func init(self${3:, params})",
+      "        ${4:body}",
+      "    end",
+      "end"
+    ],
+    "description": "Class with inheritance"
+  },
   "Show": {
     "prefix": "show",
     "body": "show ${1:expression}",
@@ -94,5 +137,64 @@
     "prefix": "read",
     "body": "${1:data} = read \"${2:path}\"",
     "description": "Read from file"
+  },
+  "Assert": {
+    "prefix": "assert",
+    "body": "assert ${1:condition} \"${2:message}\"",
+    "description": "Assert with message"
+  },
+  "Use import": {
+    "prefix": "use",
+    "body": "use \"${1:path.seven}\"",
+    "description": "Import another SEVEN file"
+  },
+  "Extern (C FFI)": {
+    "prefix": "extern",
+    "body": "extern ${1:funcname}(${2:params})",
+    "description": "Declare external C function"
+  },
+  "Natural mode header": {
+    "prefix": "modenatural",
+    "body": "mode natural",
+    "description": "Set natural mode"
+  },
+  "Natural: check if": {
+    "prefix": "checkif",
+    "body": [
+      "check if ${1:condition}",
+      "    ${2:body}",
+      "otherwise",
+      "    ${3:else}",
+      "end"
+    ],
+    "description": "Natural mode: check if / otherwise"
+  },
+  "Natural: define function": {
+    "prefix": "define",
+    "body": [
+      "define ${1:name}(${2:params})",
+      "    ${3:body}",
+      "    give back ${4:result}",
+      "end"
+    ],
+    "description": "Natural mode: define function with give back"
+  },
+  "Natural: count from": {
+    "prefix": "countfrom",
+    "body": [
+      "count from ${1:0} to ${2:10} as ${3:i}",
+      "    ${4:body}",
+      "done"
+    ],
+    "description": "Natural mode: counted for loop"
+  },
+  "Natural: keep going while": {
+    "prefix": "keepgoing",
+    "body": [
+      "keep going while ${1:condition}",
+      "    ${2:body}",
+      "done"
+    ],
+    "description": "Natural mode: while loop"
   }
 }

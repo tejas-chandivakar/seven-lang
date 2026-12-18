@@ -121,6 +121,9 @@ typedef struct {
 
     // Lexer ref
     Lexer *lex;
+
+    // Error flag — set on compile errors to prevent segfaults
+    int has_error;
 } SevenModule;
 
 // Initialize the codegen module

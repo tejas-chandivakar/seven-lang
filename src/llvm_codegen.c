@@ -78,6 +78,7 @@ static LLVMValueRef compile_array_literal(SevenModule *mod);
 static LLVMValueRef compile_dict_literal(SevenModule *mod);
 static void compile_try_catch(SevenModule *mod);
 static void compile_use(SevenModule *mod);
+static void predeclare_functions(SevenModule *mod);
 static void compile_class_def(SevenModule *mod);
 static ClassInfo *find_class(SevenModule *mod, const char *name);
 static MethodInfo *find_method(SevenModule *mod, ClassInfo *cls, const char *name);
@@ -2118,6 +2119,7 @@ static void compile_func_call(SevenModule *mod, const char *name) {
 
     if (!fi) {
         fprintf(stderr, "error: undefined function '%s'\n", name);
+        mod->has_error = 1;
         return;
     }
 
@@ -2923,9 +2925,12 @@ static void compile_nat_remove(SevenModule *mod) {
 // ---- File I/O statements ----
 static void compile_write_file(SevenModule *mod) {
     lexer_next(mod->lex); // skip 'write'
+    int has_paren = (lexer_peek(mod->lex)->type == TOK_LPAREN);
+    if (has_paren) lexer_next(mod->lex);
     LLVMValueRef path = compile_expr(mod);
     lexer_expect(mod->lex, TOK_COMMA);
     LLVMValueRef data = compile_expr(mod);
+    if (has_paren && lexer_peek(mod->lex)->type == TOK_RPAREN) lexer_next(mod->lex);
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0),
         rt_file_write, (LLVMValueRef[]){path, data}, 2, "");
@@ -2942,17 +2947,23 @@ static void compile_read_file(SevenModule *mod) {
 
 static void compile_delete_file(SevenModule *mod) {
     lexer_next(mod->lex);
+    int has_paren = (lexer_peek(mod->lex)->type == TOK_LPAREN);
+    if (has_paren) lexer_next(mod->lex);
     LLVMValueRef path = compile_expr(mod);
+    if (has_paren && lexer_peek(mod->lex)->type == TOK_RPAREN) lexer_next(mod->lex);
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0),
         rt_file_delete, (LLVMValueRef[]){path}, 1, "");
 }
 
 static void compile_append_file(SevenModule *mod) {
-    lexer_next(mod->lex);
+    lexer_next(mod->lex); // skip 'append'
+    int has_paren = (lexer_peek(mod->lex)->type == TOK_LPAREN);
+    if (has_paren) lexer_next(mod->lex);
     LLVMValueRef path = compile_expr(mod);
     lexer_expect(mod->lex, TOK_COMMA);
     LLVMValueRef data = compile_expr(mod);
+    if (has_paren && lexer_peek(mod->lex)->type == TOK_RPAREN) lexer_next(mod->lex);
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt, pt}, 2, 0),
         rt_file_append, (LLVMValueRef[]){path, data}, 2, "");
@@ -2990,23 +3001,25 @@ static void compile_use(SevenModule *mod) {
     if (import_count < 64)
         imported[import_count++] = strdup(path_tok->value);
 
-    // Resolve path relative to current file
+    // Resolve path: try relative to current file, then CWD
     char fullpath[1024];
     const char *base = mod->lex->filename;
     const char *sep = strrchr(base, '/');
     const char *sep2 = strrchr(base, '\\');
     if (sep2 && (!sep || sep2 > sep)) sep = sep2;
+
+    FILE *f = NULL;
     if (sep) {
         int dirlen = (int)(sep - base + 1);
         snprintf(fullpath, sizeof(fullpath), "%.*s%s", dirlen, base, path_tok->value);
-    } else {
-        snprintf(fullpath, sizeof(fullpath), "%s", path_tok->value);
+        f = fopen(fullpath, "r");
     }
-
-    // Read file
-    FILE *f = fopen(fullpath, "r");
     if (!f) {
-        fprintf(stderr, "error: cannot open '%s'\n", fullpath);
+        snprintf(fullpath, sizeof(fullpath), "%s", path_tok->value);
+        f = fopen(fullpath, "r");
+    }
+    if (!f) {
+        fprintf(stderr, "error: cannot open '%s'\n", path_tok->value);
         return;
     }
     fseek(f, 0, SEEK_END);
@@ -3026,8 +3039,11 @@ static void compile_use(SevenModule *mod) {
     lexer_tokenize(&imp_lex);
     mod->lex = &imp_lex;
 
+    // Pre-declare functions in imported file (enables forward references)
+    predeclare_functions(mod);
+
     skip_newlines(mod);
-    while (lexer_peek(mod->lex)->type != TOK_EOF) {
+    while (lexer_peek(mod->lex)->type != TOK_EOF && !mod->has_error) {
         compile_statement(mod);
         skip_newlines(mod);
     }
@@ -3402,12 +3418,7 @@ static void compile_statement(SevenModule *mod) {
             break;
         case TOK_WRITE:   compile_write_file(mod); break;
         case TOK_APPEND:
-            if (mod->lex->pos + 1 < mod->lex->count &&
-                mod->lex->tokens[mod->lex->pos + 1].type == TOK_LPAREN) {
-                compile_assignment(mod);
-            } else {
-                compile_append_file(mod);
-            }
+            compile_append_file(mod);
             break;
         case TOK_MODE: {
             lexer_next(mod->lex); // skip 'mode'
@@ -4204,10 +4215,12 @@ int seven_codegen_compile(SevenModule *mod, Lexer *lex) {
 
     // Compile all statements
     skip_newlines(mod);
-    while (lexer_peek(mod->lex)->type != TOK_EOF) {
+    while (lexer_peek(mod->lex)->type != TOK_EOF && !mod->has_error) {
         compile_statement(mod);
         skip_newlines(mod);
     }
+
+    if (mod->has_error) return 0;
 
     // Return 0 from main
     if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder))) {

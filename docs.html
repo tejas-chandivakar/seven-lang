@@ -123,6 +123,7 @@
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-4">Getting Started</p>
                     <a href="#overview" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Overview</a>
                     <a href="#modes" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Mode System</a>
+                    <a href="#natural" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Natural Mode</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Language</p>
                     <a href="#comments" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Comments</a>
@@ -152,6 +153,7 @@
                     <a href="#wasm" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">WebAssembly</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Tools</p>
+                    <a href="#repl" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">REPL</a>
                     <a href="#spm" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Package Manager (SPM)</a>
                     <a href="#tools" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Developer Tools</a>
                     <a href="#runtime" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Runtime Model</a>
@@ -165,12 +167,13 @@
                     <!-- Overview -->
                     <section id="overview" class="doc-section mb-16">
                         <h1 class="text-3xl sm:text-4xl font-bold text-white mb-2">SEVEN Language Documentation</h1>
-                        <p class="text-gray-400 mb-6">Version 1.4 &mdash; LLVM Backend Complete</p>
+                        <p class="text-gray-400 mb-6">Version 1.5 &mdash; Natural Mode &amp; REPL</p>
                         <p class="text-gray-300 leading-relaxed mb-4">SEVEN is a compiled, dynamically-typed programming language designed for <strong class="text-white">assembly-level speed with Python-level simplicity</strong>.</p>
                         <ul class="space-y-2 text-gray-400 text-sm">
                             <li>File extensions: <code class="text-seven-400 font-mono">.seven</code> (primary), <code class="text-gray-400 font-mono">.sev</code>, <code class="text-gray-400 font-mono">.sv7</code>, <code class="text-gray-400 font-mono">.s7</code></li>
                             <li>Compile: <code class="text-seven-400 font-mono">seven build main.seven</code></li>
                             <li>Run directly: <code class="text-seven-400 font-mono">seven run main.seven</code></li>
+                            <li>Interactive: <code class="text-seven-400 font-mono">seven repl</code></li>
                         </ul>
 
                         <h3 class="text-lg font-semibold text-white mt-8 mb-3">Design Principles</h3>
@@ -194,12 +197,124 @@
                             <table class="w-full text-sm border-collapse">
                                 <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Operation</th><th class="text-left py-2 pr-4 text-gray-400 font-medium">mode hybrid</th><th class="text-left py-2 text-gray-400 font-medium">mode natural</th></tr></thead>
                                 <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Output</td><td class="py-2 pr-4 font-mono text-xs">show x</td><td class="py-2 font-mono text-xs">say x</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Assign</td><td class="py-2 pr-4 font-mono text-xs">x = 10</td><td class="py-2 font-mono text-xs">set x to 10</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Increment</td><td class="py-2 pr-4 font-mono text-xs">x = x + 5</td><td class="py-2 font-mono text-xs">increase x by 5</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Conditional</td><td class="py-2 pr-4 font-mono text-xs">if / else / end</td><td class="py-2 font-mono text-xs">check if / otherwise / end</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Loop</td><td class="py-2 pr-4 font-mono text-xs">while x &lt; 10</td><td class="py-2 font-mono text-xs">keep going while x below 10</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Function</td><td class="py-2 pr-4 font-mono text-xs">func / return</td><td class="py-2 font-mono text-xs">define / give back</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4">Append</td><td class="py-2 pr-4 font-mono text-xs">push(list, x)</td><td class="py-2 font-mono text-xs">add x to list</td></tr>
-                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Remove</td><td class="py-2 pr-4 font-mono text-xs">remove(list, i)</td><td class="py-2 font-mono text-xs">remove i from list</td></tr>
-                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Insert</td><td class="py-2 pr-4 font-mono text-xs">insert(list, i, x)</td><td class="py-2 font-mono text-xs">insert x at i in list</td></tr>
-                                    <tr><td class="py-2 pr-4">Pop</td><td class="py-2 pr-4 font-mono text-xs">pop(list)</td><td class="py-2 font-mono text-xs">pop from list</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Iterate</td><td class="py-2 pr-4 font-mono text-xs">each list as item</td><td class="py-2 font-mono text-xs">for each list as item</td></tr>
+                                    <tr><td class="py-2 pr-4">Break</td><td class="py-2 pr-4 font-mono text-xs">stop</td><td class="py-2 font-mono text-xs">break out</td></tr>
                                 </tbody>
                             </table>
+                        </div>
+                    </section>
+
+                    <!-- Natural Mode -->
+                    <section id="natural" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Natural Mode — Full Reference</h2>
+                        <p class="text-gray-400 text-sm mb-6">Natural mode provides 70 English-like syntax extensions. Activate with <code class="font-mono text-seven-400">mode natural</code> on the first line. Every hybrid-mode feature still works; natural mode adds alternatives.</p>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Example</h3>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-6">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">mode</span> <span class="kw">natural</span>
+
+<span class="kw">set</span> <span class="op">name</span> <span class="kw">to</span> <span class="str">"SEVEN"</span>
+<span class="io">say</span> <span class="str">"Welcome to "</span> + <span class="op">name</span> + <span class="str">"!"</span>
+
+<span class="kw">set</span> <span class="op">score</span> <span class="kw">to</span> <span class="num">85</span>
+<span class="kw">check if</span> <span class="op">score</span> <span class="kw">atleast</span> <span class="num">90</span>
+    <span class="io">say</span> <span class="str">"Grade A"</span>
+<span class="kw">otherwise</span>
+    <span class="io">say</span> <span class="str">"Keep going!"</span>
+<span class="kw">end</span>
+
+<span class="kw">define</span> <span class="fn">square</span>(<span class="op">n</span>)
+    <span class="kw">give back</span> <span class="op">n</span> * <span class="op">n</span>
+<span class="kw">end</span>
+<span class="io">say</span> <span class="fn">square</span>(<span class="num">7</span>)   <span class="cm">!! 49</span>
+
+<span class="kw">count from</span> <span class="num">1</span> <span class="kw">to</span> <span class="num">4</span> <span class="kw">as</span> <span class="op">i</span>
+    <span class="io">say</span> <span class="op">i</span>
+<span class="kw">done</span></code></pre>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-8 mb-3">Statement Syntax</h3>
+                        <div class="overflow-x-auto mb-6">
+                            <table class="w-full text-sm border-collapse">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Natural Mode</th><th class="text-left py-2 pr-4 text-gray-400 font-medium">Hybrid Equivalent</th><th class="text-left py-2 text-gray-400 font-medium">Purpose</th></tr></thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">say expr</td><td class="py-2 pr-4 font-mono text-xs">show expr</td><td class="py-2">Output</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">set X to Y</td><td class="py-2 pr-4 font-mono text-xs">X = Y</td><td class="py-2">Assignment</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">increase X by Y</td><td class="py-2 pr-4 font-mono text-xs">X = X + Y</td><td class="py-2">Add to variable</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">decrease X by Y</td><td class="py-2 pr-4 font-mono text-xs">X = X - Y</td><td class="py-2">Subtract from variable</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">multiply X by Y</td><td class="py-2 pr-4 font-mono text-xs">X = X * Y</td><td class="py-2">Multiply variable</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">divide X by Y</td><td class="py-2 pr-4 font-mono text-xs">X = X / Y</td><td class="py-2">Divide variable</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">swap X and Y</td><td class="py-2 pr-4 font-mono text-xs">tmp=X; X=Y; Y=tmp</td><td class="py-2">Swap two variables</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">check if COND ... otherwise ... end</td><td class="py-2 pr-4 font-mono text-xs">if / else / end</td><td class="py-2">Conditional</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">unless COND ... end</td><td class="py-2 pr-4 font-mono text-xs">if not COND ... end</td><td class="py-2">Negated conditional</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">keep going while COND ... done</td><td class="py-2 pr-4 font-mono text-xs">while COND ... end</td><td class="py-2">While loop</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">count from X to Y as i ... done</td><td class="py-2 pr-4 font-mono text-xs">repeat (Y-X) times as i</td><td class="py-2">Counted loop</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">for each LIST as ITEM ... end</td><td class="py-2 pr-4 font-mono text-xs">each LIST as ITEM</td><td class="py-2">Iteration</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">define fname(args) ... end</td><td class="py-2 pr-4 font-mono text-xs">func fname(args) ... end</td><td class="py-2">Function definition</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">give back expr</td><td class="py-2 pr-4 font-mono text-xs">return expr</td><td class="py-2">Return value</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">call funcexpr</td><td class="py-2 pr-4 font-mono text-xs">funcexpr</td><td class="py-2">Function call statement</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">throw expr</td><td class="py-2 pr-4 font-mono text-xs">error expr</td><td class="py-2">Throw error</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">break out</td><td class="py-2 pr-4 font-mono text-xs">stop</td><td class="py-2">Break loop</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">skip this</td><td class="py-2 pr-4 font-mono text-xs">skip</td><td class="py-2">Continue loop</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">put VAL into DICT at "key"</td><td class="py-2 pr-4 font-mono text-xs">DICT["key"] = VAL</td><td class="py-2">Dict insert</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">get first from LIST save to V</td><td class="py-2 pr-4 font-mono text-xs">V = LIST[0]</td><td class="py-2">Get first element</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">get last from LIST save to V</td><td class="py-2 pr-4 font-mono text-xs">V = LIST[-1]</td><td class="py-2">Get last element</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">clear X</td><td class="py-2 pr-4 font-mono text-xs">&mdash;</td><td class="py-2">Empty array/dict</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">shuffle X</td><td class="py-2 pr-4 font-mono text-xs">&mdash;</td><td class="py-2">Randomize array order</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">uppercase X</td><td class="py-2 pr-4 font-mono text-xs">X = upper(X)</td><td class="py-2">In-place uppercase</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">lowercase X</td><td class="py-2 pr-4 font-mono text-xs">X = lower(X)</td><td class="py-2">In-place lowercase</td></tr>
+                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">trim X</td><td class="py-2 pr-4 font-mono text-xs">X = trim(X)</td><td class="py-2">In-place trim</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-8 mb-3">Expression Syntax</h3>
+                        <div class="overflow-x-auto mb-6">
+                            <table class="w-full text-sm border-collapse">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Natural Mode</th><th class="text-left py-2 pr-4 text-gray-400 font-medium">Hybrid Equivalent</th><th class="text-left py-2 text-gray-400 font-medium">Result</th></tr></thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">random between X and Y</td><td class="py-2 pr-4 font-mono text-xs">random(Y-X+1)+X</td><td class="py-2">Random integer in range</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">type of X</td><td class="py-2 pr-4 font-mono text-xs">type(X)</td><td class="py-2">Type string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">convert X to text</td><td class="py-2 pr-4 font-mono text-xs">str(X)</td><td class="py-2">To string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">convert X to number</td><td class="py-2 pr-4 font-mono text-xs">int(X)</td><td class="py-2">To integer</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">length of X</td><td class="py-2 pr-4 font-mono text-xs">len(X)</td><td class="py-2">Length / size</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">smaller of X and Y</td><td class="py-2 pr-4 font-mono text-xs">min(X, Y)</td><td class="py-2">Minimum</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">bigger of X and Y</td><td class="py-2 pr-4 font-mono text-xs">max(X, Y)</td><td class="py-2">Maximum</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">absolute of X</td><td class="py-2 pr-4 font-mono text-xs">abs(X)</td><td class="py-2">Absolute value</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">file "path" exists</td><td class="py-2 pr-4 font-mono text-xs">exists("path")</td><td class="py-2">File existence (1/0)</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-8 mb-3">Word Operators</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                            <div class="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
+                                <h4 class="text-sm font-semibold text-purple-400 mb-2">Comparison</h4>
+                                <p class="font-mono text-xs text-gray-400">equals&nbsp;&nbsp;isnt&nbsp;&nbsp;above&nbsp;&nbsp;below&nbsp;&nbsp;atleast&nbsp;&nbsp;atmost</p>
+                                <p class="text-gray-500 text-xs mt-1">x equals 5 &rarr; x == 5 &nbsp;|&nbsp; x above 3 &rarr; x &gt; 3</p>
+                            </div>
+                            <div class="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
+                                <h4 class="text-sm font-semibold text-emerald-400 mb-2">String / Collection</h4>
+                                <p class="font-mono text-xs text-gray-400">contains&nbsp;&nbsp;has&nbsp;&nbsp;starts with&nbsp;&nbsp;ends with</p>
+                                <p class="text-gray-500 text-xs mt-1">s contains "hi" &rarr; find(s,"hi") &ge; 0</p>
+                            </div>
+                            <div class="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
+                                <h4 class="text-sm font-semibold text-amber-400 mb-2">Bitwise</h4>
+                                <p class="font-mono text-xs text-gray-400">band&nbsp;&nbsp;bor&nbsp;&nbsp;bxor&nbsp;&nbsp;shl&nbsp;&nbsp;shr</p>
+                                <p class="text-gray-500 text-xs mt-1">x band 0xFF &rarr; x &amp; 0xFF</p>
+                            </div>
+                            <div class="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
+                                <h4 class="text-sm font-semibold text-seven-400 mb-2">Arithmetic</h4>
+                                <p class="font-mono text-xs text-gray-400">remainder</p>
+                                <p class="text-gray-500 text-xs mt-1">x remainder 3 &rarr; x % 3</p>
+                            </div>
                         </div>
                     </section>
 
@@ -579,7 +694,7 @@
                     <!-- LLVM Backend -->
                     <section id="llvm" class="doc-section mb-16">
                         <h2 class="text-2xl font-bold text-white mb-4">LLVM Backend</h2>
-                        <p class="text-gray-300 mb-6">SEVEN v1.4 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
+                        <p class="text-gray-300 mb-6">SEVEN v1.5 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
 
                         <div class="code-block rounded-xl overflow-hidden mb-6">
                             <div class="flex items-center gap-2 px-4 py-2 border-b border-white/5">
@@ -614,13 +729,16 @@
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4">Linux native build</td><td class="text-emerald-400">Supported</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4">Optimization passes (-O0 to -O3)</td><td class="text-emerald-400">Supported</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4">WebAssembly target (--target wasm)</td><td class="text-emerald-400">Supported</td></tr>
-                                    <tr><td class="py-2 pr-4">Auto-generated HTML wrapper for wasm</td><td class="text-emerald-400">Supported</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Auto-generated HTML wrapper for wasm</td><td class="text-emerald-400">Supported</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Natural Mode (70 syntax extensions)</td><td class="text-emerald-400">Supported</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4">Interactive REPL (seven repl)</td><td class="text-emerald-400">Supported</td></tr>
+                                    <tr><td class="py-2 pr-4">Module imports (use "file.seven")</td><td class="text-emerald-400">Supported</td></tr>
                                 </tbody>
                             </table>
                         </div>
 
                         <h3 class="text-lg font-semibold text-white mb-3">Windows Build</h3>
-                        <p class="text-gray-300 mb-4">SEVEN v1.4 supports building natively on Windows.</p>
+                        <p class="text-gray-300 mb-4">SEVEN v1.5 supports building natively on Windows.</p>
                         <div class="code-block rounded-xl overflow-hidden mb-6">
                             <div class="flex items-center gap-2 px-4 py-2 border-b border-white/5">
                                 <span class="text-xs text-gray-500 font-mono">PowerShell</span>
@@ -798,14 +916,55 @@ show is_prime(<span class="num">17</span>)     <span class="cmt">!! 1</span></co
                         </div>
                     </section>
 
+                    <!-- REPL -->
+                    <section id="repl" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Interactive REPL</h2>
+                        <p class="text-gray-400 text-sm mb-6">Start the REPL with <code class="font-mono text-seven-400">seven repl</code>. It accumulates all entered code and recompiles the full history each line, so functions defined earlier remain available. Output is diff-based: only new <code class="font-mono text-seven-400">show</code> output is printed.</p>
+
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-6">
+                            <div class="px-4 py-2 border-b border-white/5 text-xs text-gray-500 font-mono">seven repl</div>
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="cm">SEVEN REPL v1.5 — Type 'exit' to quit</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="op">x</span> = <span class="num">42</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="io">show</span> <span class="op">x</span> * <span class="num">2</span>
+<span class="num">84</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="kw">func</span> <span class="fn">greet</span>(<span class="op">name</span>)
+<span class="op">...</span>     <span class="io">show</span> <span class="str">"Hello, "</span> + <span class="op">name</span>
+<span class="op">...</span> <span class="kw">end</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="fn">greet</span>(<span class="str">"World"</span>)
+<span class="str">Hello, World</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="op">.history</span>
+<span class="cm">x = 42</span>
+<span class="cm">show x * 2</span>
+<span class="cm">func greet(name)</span>
+<span class="cm">    show "Hello, " + name</span>
+<span class="cm">end</span>
+<span class="cm">greet("World")</span>
+<span class="op">&gt;&gt;&gt;</span> <span class="op">.clear</span>
+<span class="cm">History cleared.</span></code></pre>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Multi-line Blocks</h3>
+                        <p class="text-gray-400 text-sm mb-4">Block-opening keywords (<code class="font-mono text-xs">if</code>, <code class="font-mono text-xs">while</code>, <code class="font-mono text-xs">func</code>, <code class="font-mono text-xs">class</code>, <code class="font-mono text-xs">check</code>, <code class="font-mono text-xs">unless</code>, <code class="font-mono text-xs">keep going</code>, <code class="font-mono text-xs">define</code>, <code class="font-mono text-xs">for each</code>, <code class="font-mono text-xs">count from</code>, <code class="font-mono text-xs">match</code>) switch the prompt to <code class="font-mono text-xs">...</code> and continue until all blocks are closed with <code class="font-mono text-xs">end</code> or <code class="font-mono text-xs">done</code>.</p>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Commands</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm border-collapse">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Command</th><th class="text-left py-2 text-gray-400 font-medium">Action</th></tr></thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.clear</td><td class="py-2">Reset all history — start fresh</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.history</td><td class="py-2">Show all accumulated code</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">exit / quit</td><td class="py-2">Leave the REPL</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <p class="text-gray-500 text-xs mt-4">Error recovery: if a line causes a compile error, it is automatically undone and the REPL continues from the last good state.</p>
+                    </section>
+
                     <!-- Developer Tools -->
                     <section id="tools" class="doc-section mb-16">
                         <h2 class="text-2xl font-bold text-white mb-4">Developer Tools</h2>
                         <div class="space-y-4">
-                            <div class="p-5 rounded-xl border border-white/5 bg-white/[0.02]">
-                                <h3 class="font-semibold text-white mb-1">REPL <span class="text-gray-500 font-normal text-sm">— tools/repl</span></h3>
-                                <p class="text-gray-400 text-sm mb-2">Interactive shell. Commands: <code class="font-mono text-xs">.help</code> <code class="font-mono text-xs">.clear</code> <code class="font-mono text-xs">.undo</code> <code class="font-mono text-xs">.show</code> <code class="font-mono text-xs">.exit</code></p>
-                            </div>
                             <div class="p-5 rounded-xl border border-white/5 bg-white/[0.02]">
                                 <h3 class="font-semibold text-white mb-1">Formatter <span class="text-gray-500 font-normal text-sm">— tools/fmt</span></h3>
                                 <p class="text-gray-400 text-sm">Auto-indent code. Use <code class="font-mono text-xs">--check</code> for CI (exits 1 if changes needed), <code class="font-mono text-xs">--indent N</code> for custom width.</p>

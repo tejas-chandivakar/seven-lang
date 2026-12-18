@@ -15,6 +15,8 @@
     #include <process.h>
 #else
     #include <unistd.h>
+    #define _popen popen
+    #define _pclose pclose
 #endif
 #include "llvm_lexer.h"
 #include "llvm_codegen.h"
@@ -44,6 +46,7 @@ static void print_usage(void) {
         "Commands:\n"
         "  build <file>   Compile to native executable (LLVM)\n"
         "  run   <file>   Compile and run immediately\n"
+        "  repl           Interactive REPL\n"
         "\n"
         "Options:\n"
         "  -o <output>    Output file name\n"
@@ -52,6 +55,202 @@ static void print_usage(void) {
         "  --target <t>   Target triple (e.g. wasm32, x86_64-pc-windows-msvc)\n"
         "  --asm          Use NASM x86-64 backend instead of LLVM\n"
         "\n");
+}
+
+static int run_repl(void) {
+    printf("SEVEN v1.5 REPL — type 'exit' or Ctrl+C to quit\n");
+    printf("  Multi-line: end blocks with 'end' or 'done'\n\n");
+
+    char *history = malloc(65536);
+    history[0] = '\0';
+    int hist_len = 0;
+    char line[4096];
+    int line_num = 0;
+
+    // Temp file for compile-and-run
+    char tmp_src[512], tmp_exe[512];
+#ifdef _WIN32
+    const char *tmp = getenv("TEMP");
+    if (!tmp) tmp = ".";
+    snprintf(tmp_src, sizeof(tmp_src), "%s\\seven_repl.seven", tmp);
+    snprintf(tmp_exe, sizeof(tmp_exe), "%s\\seven_repl.exe", tmp);
+#else
+    snprintf(tmp_src, sizeof(tmp_src), "/tmp/seven_repl.seven");
+    snprintf(tmp_exe, sizeof(tmp_exe), "/tmp/seven_repl");
+#endif
+
+    while (1) {
+        printf("seven> ");
+        fflush(stdout);
+        if (!fgets(line, sizeof(line), stdin)) break;
+
+        // Strip trailing newline
+        size_t ln = strlen(line);
+        while (ln > 0 && (line[ln-1] == '\n' || line[ln-1] == '\r')) line[--ln] = '\0';
+        if (ln == 0) continue;
+        if (strcmp(line, "exit") == 0 || strcmp(line, "quit") == 0) break;
+
+        // Special commands
+        if (strcmp(line, ".clear") == 0) {
+            history[0] = '\0';
+            hist_len = 0;
+            line_num = 0;
+            printf("(cleared)\n");
+            continue;
+        }
+        if (strcmp(line, ".history") == 0) {
+            printf("%s", history);
+            continue;
+        }
+
+        // Collect multi-line input for block statements
+        int is_block = 0;
+        if (strncmp(line, "if ", 3) == 0 || strncmp(line, "while ", 6) == 0 ||
+            strncmp(line, "each ", 5) == 0 || strncmp(line, "repeat ", 7) == 0 ||
+            strncmp(line, "func ", 5) == 0 || strncmp(line, "try", 3) == 0 ||
+            strncmp(line, "class ", 6) == 0 || strncmp(line, "check ", 6) == 0 ||
+            strncmp(line, "unless ", 7) == 0 || strncmp(line, "keep going", 10) == 0 ||
+            strncmp(line, "define ", 7) == 0 || strncmp(line, "for each", 8) == 0 ||
+            strncmp(line, "count from", 10) == 0 || strncmp(line, "match ", 6) == 0) {
+            is_block = 1;
+        }
+
+        char block[16384];
+        snprintf(block, sizeof(block), "%s\n", line);
+
+        if (is_block) {
+            int depth = 1;
+            while (depth > 0) {
+                printf("  ... ");
+                fflush(stdout);
+                char cont[4096];
+                if (!fgets(cont, sizeof(cont), stdin)) break;
+                size_t cl = strlen(cont);
+                while (cl > 0 && (cont[cl-1] == '\n' || cont[cl-1] == '\r')) cont[--cl] = '\0';
+
+                // Track nesting
+                if (strncmp(cont, "if ", 3) == 0 || strncmp(cont, "while ", 6) == 0 ||
+                    strncmp(cont, "each ", 5) == 0 || strncmp(cont, "repeat ", 7) == 0 ||
+                    strncmp(cont, "func ", 5) == 0 || strncmp(cont, "try", 3) == 0 ||
+                    strncmp(cont, "class ", 6) == 0 || strncmp(cont, "check ", 6) == 0 ||
+                    strncmp(cont, "unless ", 7) == 0 || strncmp(cont, "define ", 7) == 0 ||
+                    strncmp(cont, "match ", 6) == 0) {
+                    depth++;
+                }
+                if (strcmp(cont, "end") == 0 || strcmp(cont, "done") == 0) depth--;
+
+                strncat(block, cont, sizeof(block) - strlen(block) - 2);
+                strcat(block, "\n");
+            }
+        }
+
+        // Append to history
+        int blen = (int)strlen(block);
+        if (hist_len + blen < 65536) {
+            strcat(history, block);
+            hist_len += blen;
+        }
+        line_num++;
+
+        // Write full history to temp file and compile+run
+        FILE *f = fopen(tmp_src, "w");
+        if (!f) { fprintf(stderr, "error: cannot write temp file\n"); continue; }
+        fprintf(f, "%s", history);
+        fclose(f);
+
+        // Build: compile the temp file using ourselves
+        // Instead of popen, directly call our own compile logic
+        {
+            Lexer rlex;
+            char *rsrc = read_file(tmp_src);
+            if (!rsrc) continue;
+            lexer_init(&rlex, rsrc, tmp_src);
+            lexer_tokenize(&rlex);
+
+            SevenModule rmod;
+            seven_codegen_init(&rmod, "repl");
+            seven_codegen_set_opt(&rmod, 2);
+
+            int rok = seven_codegen_compile(&rmod, &rlex);
+            if (!rok) {
+                seven_codegen_free(&rmod);
+                lexer_free(&rlex);
+                free(rsrc);
+                // Undo the last addition on compile error
+                history[hist_len - blen] = '\0';
+                hist_len -= blen;
+                line_num--;
+                continue;
+            }
+
+            int emit_ok = seven_codegen_emit(&rmod, tmp_exe, 0);
+            seven_codegen_free(&rmod);
+            lexer_free(&rlex);
+            free(rsrc);
+
+            if (!emit_ok) {
+                history[hist_len - blen] = '\0';
+                hist_len -= blen;
+                line_num--;
+                continue;
+            }
+        }
+
+        // Run and capture output
+        {
+            char cmd[2048];
+            char out[4096];
+#ifdef _WIN32
+            snprintf(cmd, sizeof(cmd), "\"%s\" 2>&1", tmp_exe);
+#else
+            snprintf(cmd, sizeof(cmd), "'%s' 2>&1", tmp_exe);
+#endif
+            FILE *rp = _popen(cmd, "r");
+            if (!rp) { fprintf(stderr, "error: cannot run\n"); continue; }
+
+            // Collect all output
+            char *full_out = malloc(65536);
+            full_out[0] = '\0';
+            int fol = 0;
+            while (fgets(out, sizeof(out), rp)) {
+                int ol = (int)strlen(out);
+                if (fol + ol < 65535) { strcat(full_out, out); fol += ol; }
+            }
+            int ret = _pclose(rp);
+
+            if (ret != 0) {
+                // Show error output
+                printf("%s", full_out);
+                // Undo on runtime error
+                history[hist_len - blen] = '\0';
+                hist_len -= blen;
+                line_num--;
+                free(full_out);
+                continue;
+            }
+
+            // Show only NEW output (skip lines that match prev_output)
+            static char *prev_output = NULL;
+            static int prev_out_len = 0;
+            if (prev_output && fol >= prev_out_len &&
+                memcmp(full_out, prev_output, prev_out_len) == 0) {
+                // Print only the new part
+                printf("%s", full_out + prev_out_len);
+            } else {
+                printf("%s", full_out);
+            }
+            if (prev_output) free(prev_output);
+            prev_output = full_out;
+            prev_out_len = fol;
+        }
+    }
+
+    // Cleanup
+    remove(tmp_src);
+    remove(tmp_exe);
+    free(history);
+    printf("\nBye!\n");
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -117,6 +316,11 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_usage();
         return 0;
+    }
+
+    // REPL mode
+    if (strcmp(argv[1], "repl") == 0) {
+        return run_repl();
     }
 
     if (argc < 3) {

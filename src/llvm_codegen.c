@@ -4624,7 +4624,8 @@ int seven_codegen_emit(SevenModule *mod, const char *output, int run_after) {
         return 0;
     }
 
-    fprintf(stderr, "Compiled: %s\n", output);
+    if (!strstr(output, "seven_repl"))
+        fprintf(stderr, "Compiled: %s\n", output);
 
     // Run if requested
     if (run_after) {

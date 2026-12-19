@@ -56,6 +56,7 @@ typedef enum {
     TOK_COMMA,        // ,
     TOK_DOT,          // .
     TOK_COLON,        // :
+    TOK_ARROW,        // ->
     TOK_ASSIGN,       // =
     TOK_EQ,           // ==
     TOK_NEQ,          // !=
@@ -98,6 +99,12 @@ typedef enum {
     // OOP
     TOK_CLASS,        // class
     TOK_NEW,          // new
+
+    // Type system (Phase 2-3)
+    TOK_MATCH,        // match
+    TOK_CASE,         // case
+    TOK_STRUCT,       // struct
+    TOK_ENUM,         // enum
 
     // Natural mode
     TOK_MODE,         // mode

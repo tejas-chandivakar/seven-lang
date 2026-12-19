@@ -1,0 +1,52 @@
+!! Test: Gradual Typing - Phase 1
+!! Verifies type annotations, type checking, and backward compatibility
+
+!! === 1. Basic typed variables ===
+x: int = 42
+assert x == 42
+
+name: str = "SEVEN"
+assert name equals "SEVEN"
+
+pi: float = 3.14
+
+flag: bool = true
+assert flag == 1
+
+!! === 2. Typed function parameters fix string passing ===
+func greet(who: str) -> str
+    result = "Hello " + who
+end
+assert greet("World") equals "Hello World"
+
+func add(a: int, b: int) -> int
+    result = a + b
+end
+assert add(10, 20) == 30
+
+func double_it(n: float) -> float
+    result = n * 2.0
+end
+
+!! === 3. Dynamic variables still work (backward compat) ===
+dyn = 100
+assert dyn == 100
+dyn = "now a string"
+assert dyn equals "now a string"
+dyn = [1, 2, 3]
+
+!! === 4. Typed collections ===
+items: array = [10, 20, 30]
+data: dict = {"key": 42}
+
+!! === 5. set ... to with type ===
+set count: int to 0
+assert count == 0
+
+!! === 6. Mixed typed and untyped in one program ===
+typed_x: int = 5
+untyped_y = 10
+assert typed_x + untyped_y == 15
+
+!! All tests passed
+show "=== Gradual typing tests PASSED ==="

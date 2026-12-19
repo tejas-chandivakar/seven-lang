@@ -1,0 +1,29 @@
+!! Phase 3: Struct tests
+
+!! Test 1: Basic struct
+struct Point
+    x: float
+    y: float
+end
+
+p = Point(3.0, 4.0)
+show p.x
+show p.y
+
+!! Test 2: Struct with string fields
+struct Person
+    name: str
+    age: int
+end
+
+alice = Person("Alice", 30)
+assert alice.name == "Alice"
+assert alice.age == 30
+
+!! Test 3: Multiple struct instances
+bob = Person("Bob", 25)
+assert bob.name == "Bob"
+assert bob.age == 25
+assert alice.name == "Alice"
+
+show "=== Struct tests PASSED ==="

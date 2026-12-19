@@ -1,0 +1,40 @@
+!! Phase 2: Type inference and call-site checking
+
+!! Test 1: Call-site type checking
+func add_nums(a: int, b: int) -> int
+    give back a + b
+end
+
+result = add_nums(10, 20)
+assert result == 30
+
+!! Test 2: Return type tracking
+func get_name() -> str
+    give back "SEVEN"
+end
+
+name = get_name()
+assert name == "SEVEN"
+
+!! Test 3: Expression type tracking through variables
+x: int = 42
+y: int = x + 8
+assert y == 50
+
+!! Test 4: Mixed typed and dynamic
+func greet(who: str) -> str
+    give back "Hello " + who
+end
+
+msg = greet("World")
+assert msg == "Hello World"
+
+!! Test 5: Float type tracking
+func circle_area(r: float) -> float
+    give back 3.14 * r * r
+end
+
+area = circle_area(5.0)
+show area
+
+show "=== Phase 2 type inference tests PASSED ==="

@@ -45,6 +45,8 @@ static const Keyword keywords[] = {
     {"write", TOK_WRITE}, {"read", TOK_READ},
     {"delete", TOK_DELETE}, {"append", TOK_APPEND},
     {"class", TOK_CLASS}, {"new", TOK_NEW},
+    {"match", TOK_MATCH}, {"case", TOK_CASE},
+    {"struct", TOK_STRUCT}, {"enum", TOK_ENUM},
     {"mode", TOK_MODE}, {"hybrid", TOK_HYBRID}, {"natural", TOK_NATURAL},
     {"add", TOK_ADD}, {"from", TOK_FROM}, {"at", TOK_AT}, {"times", TOK_TIMES},
     {"say", TOK_SAY}, {"warn", TOK_WARN}, {"save", TOK_SAVE},
@@ -194,7 +196,10 @@ void lexer_tokenize(Lexer *lex) {
         int ocol = col;
         switch (src[i]) {
             case '+': lexer_add(lex, TOK_PLUS, "+", line, col); break;
-            case '-': lexer_add(lex, TOK_MINUS, "-", line, col); break;
+            case '-':
+                if (src[i+1] == '>') { lexer_add(lex, TOK_ARROW, "->", line, col); i++; col++; }
+                else lexer_add(lex, TOK_MINUS, "-", line, col);
+                break;
             case '*': lexer_add(lex, TOK_STAR, "*", line, col); break;
             case '/': lexer_add(lex, TOK_SLASH, "/", line, col); break;
             case '%': lexer_add(lex, TOK_PERCENT, "%", line, col); break;
@@ -322,6 +327,7 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_COMMA: return ",";
         case TOK_DOT: return ".";
         case TOK_COLON: return ":";
+        case TOK_ARROW: return "->";
         case TOK_ASSIGN: return "=";
         case TOK_EQ: return "==";
         case TOK_NEQ: return "!=";
@@ -341,6 +347,10 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_EQUALS: return "equals";
         case TOK_CLASS: return "class";
         case TOK_NEW: return "new";
+        case TOK_MATCH: return "match";
+        case TOK_CASE: return "case";
+        case TOK_STRUCT: return "struct";
+        case TOK_ENUM: return "enum";
         case TOK_MODE: return "mode";
         case TOK_HYBRID: return "hybrid";
         case TOK_NATURAL: return "natural";

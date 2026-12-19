@@ -73,6 +73,20 @@
     ],
     "description": "Function definition"
   },
+  "Typed function": {
+    "prefix": "tfunc",
+    "body": [
+      "func ${1:name}(${2:a}: ${3:int}) -> ${4:int}",
+      "    ${5:result = $2}",
+      "end"
+    ],
+    "description": "Function with type annotations"
+  },
+  "Typed variable": {
+    "prefix": "tvar",
+    "body": "${1:name}: ${2|int,str,float,bool,array,dict|} = ${3:value}",
+    "description": "Variable with type annotation"
+  },
   "Try-catch": {
     "prefix": "try",
     "body": [
@@ -88,13 +102,36 @@
     "prefix": "match",
     "body": [
       "match ${1:value}",
-      "    case ${2:pattern}",
-      "        ${3:body}",
-      "    case else",
-      "        ${4:default}",
+      "    case ${2:pattern1}",
+      "        ${3:body1}",
+      "    case ${4:pattern2}",
+      "        ${5:body2}",
+      "    else",
+      "        ${6:default}",
       "end"
     ],
-    "description": "Match/switch block"
+    "description": "Match/case block with else"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name}",
+      "    ${2:field1}: ${3|int,str,float,bool,array,dict|}",
+      "    ${4:field2}: ${5|int,str,float,bool,array,dict|}",
+      "end"
+    ],
+    "description": "Struct definition"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name}",
+      "    ${2:Variant1}",
+      "    ${3:Variant2}",
+      "    ${4:Variant3}",
+      "end"
+    ],
+    "description": "Enum definition"
   },
   "Class": {
     "prefix": "class",

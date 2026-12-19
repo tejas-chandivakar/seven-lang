@@ -1,0 +1,40 @@
+!! Phase 3: Enum tests
+
+!! Test 1: Basic enum
+enum Color
+    Red
+    Green
+    Blue
+end
+
+show Color.Red
+show Color.Green
+show Color.Blue
+
+assert Color.Red == 0
+assert Color.Green == 1
+assert Color.Blue == 2
+
+!! Test 2: Enum in match
+status = Color.Green
+match status
+    case 0
+        show "red"
+    case 1
+        show "green"
+    case 2
+        show "blue"
+end
+
+!! Test 3: Another enum
+enum Direction
+    North
+    South
+    East
+    West
+end
+
+assert Direction.North == 0
+assert Direction.West == 3
+
+show "=== Enum tests PASSED ==="

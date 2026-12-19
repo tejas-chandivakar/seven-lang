@@ -14,6 +14,7 @@
     { "include": "#builtins" },
     { "include": "#methods" },
     { "include": "#constants" },
+    { "include": "#type-annotations" },
     { "include": "#operators" },
     { "include": "#function-call" },
     { "include": "#variables" }
@@ -107,7 +108,7 @@
       "patterns": [
         {
           "name": "keyword.other.declaration.seven",
-          "match": "\\b(func|many|mode|hybrid|natural|extern|const|assert)\\b"
+          "match": "\\b(func|many|mode|hybrid|natural|extern|const|assert|struct|enum)\\b"
         }
       ]
     },
@@ -140,6 +141,18 @@
         {
           "name": "constant.language.boolean.seven",
           "match": "\\b(true|false|null)\\b"
+        }
+      ]
+    },
+    "type-annotations": {
+      "patterns": [
+        {
+          "name": "storage.type.seven",
+          "match": "\\b(int|str|float|bool|array|dict)\\b"
+        },
+        {
+          "name": "keyword.operator.arrow.seven",
+          "match": "->"
         }
       ]
     },

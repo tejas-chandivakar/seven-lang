@@ -20,11 +20,15 @@
 #define MAX_METHODS 32
 #define MAX_FIELDS 32
 
+// Gradual typing: declared_type values (-1 = dynamic/untyped, 0-5 match is_string)
+#define SEVEN_TYPE_DYNAMIC -1
+
 typedef struct {
     char *name;
     LLVMValueRef alloca;   // stack slot (alloca) or LLVM global variable
     int is_string;         // 0=int, 1=string, 2=array, 3=dict, 4=object, 5=float
     int is_global;         // 1 = module-level global (readable from any function)
+    int declared_type;     // gradual typing: -1=dynamic, 0=int, 1=str, 2=array, 3=dict, 5=float
 } VarInfo;
 
 typedef struct {
@@ -38,6 +42,8 @@ typedef struct {
     int is_extern;            // 1 = C FFI extern function
     int ret_kind;             // type kind of return (0=int,1=float,2=str/ptr,3=void,4=cint,5=cfloat)
     int param_kinds[16];      // type kinds of params (for externs)
+    int param_types[16];      // gradual typing: declared types per param (-1=dynamic)
+    int return_type;          // gradual typing: declared return type (-1=dynamic)
 } FuncInfo;
 
 typedef struct {
@@ -59,6 +65,22 @@ typedef struct {
     MethodInfo methods[MAX_METHODS];
     int method_count;
 } ClassInfo;
+
+typedef struct {
+    char *name;
+    char *field_names[MAX_FIELDS];
+    int field_types[MAX_FIELDS];   // declared type per field (-1=dynamic)
+    int field_count;
+} StructInfo;
+
+typedef struct {
+    char *name;
+    char *variants[64];
+    int variant_count;
+} EnumInfo;
+
+#define MAX_STRUCTS 64
+#define MAX_ENUMS 64
 
 typedef struct {
     // LLVM core
@@ -114,6 +136,14 @@ typedef struct {
     ClassInfo classes[MAX_CLASSES];
     int class_count;
 
+    // Structs (Phase 3)
+    StructInfo structs[MAX_STRUCTS];
+    int struct_count;
+
+    // Enums (Phase 3)
+    EnumInfo enums[MAX_ENUMS];
+    int enum_count;
+
     // Loop stack for break/continue
     LLVMBasicBlockRef loop_break[64];
     LLVMBasicBlockRef loop_cont[64];
@@ -121,6 +151,9 @@ typedef struct {
 
     // Lexer ref
     Lexer *lex;
+
+    // Expression type tracking (Phase 2)
+    int last_expr_type;  // type of last compiled expression
 
     // Error flag — set on compile errors to prevent segfaults
     int has_error;

@@ -83,6 +83,11 @@ static void compile_class_def(SevenModule *mod);
 static ClassInfo *find_class(SevenModule *mod, const char *name);
 static MethodInfo *find_method(SevenModule *mod, ClassInfo *cls, const char *name);
 static LLVMValueRef compile_new_object(SevenModule *mod, ClassInfo *cls);
+static void compile_match(SevenModule *mod);
+static void compile_struct_def(SevenModule *mod);
+static void compile_enum_def(SevenModule *mod);
+static StructInfo *find_struct(SevenModule *mod, const char *name);
+static EnumInfo *find_enum(SevenModule *mod, const char *name);
 
 static int has_user_func(SevenModule *mod, const char *name) {
     for (int i = 0; i < mod->func_count; i++)
@@ -119,6 +124,7 @@ static VarInfo *create_var(SevenModule *mod, const char *name, int is_string) {
     v->name = strdup(name);
     v->is_string = is_string;
     v->is_global = 0;
+    v->declared_type = SEVEN_TYPE_DYNAMIC;
 
     // Top-level variables become real LLVM globals so functions can read them.
     if (mod->scope_start == 0) {
@@ -179,6 +185,35 @@ static int is_ptr_val(LLVMValueRef val) {
 
 static int is_float_val(LLVMValueRef val) {
     return LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMDoubleTypeKind;
+}
+
+// ---- Gradual typing helpers ----
+static const char *seven_type_name(int t) {
+    switch (t) {
+        case 0: return "int";
+        case 1: return "str";
+        case 2: return "array";
+        case 3: return "dict";
+        case 4: return "object";
+        case 5: return "float";
+        default: return "dynamic";
+    }
+}
+
+static int parse_type_annotation(SevenModule *mod) {
+    Token *t = lexer_next(mod->lex);
+    if (t->value) {
+        if (strcmp(t->value, "int") == 0)   return 0;
+        if (strcmp(t->value, "str") == 0)   return 1;
+        if (strcmp(t->value, "float") == 0) return 5;
+        if (strcmp(t->value, "bool") == 0)  return 0; // bool stored as int
+        if (strcmp(t->value, "array") == 0) return 2;
+        if (strcmp(t->value, "dict") == 0)  return 3;
+    }
+    fprintf(stderr, "%s:%d: error: unknown type '%s' (expected int, str, float, bool, array, dict)\n",
+            mod->lex->filename, t->line, t->value ? t->value : token_type_name(t->type));
+    mod->has_error = 1;
+    return SEVEN_TYPE_DYNAMIC;
 }
 
 // Convert any numeric value to double (f64)
@@ -393,12 +428,14 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
         case TOK_INT: {
             lexer_next(mod->lex);
             long long val = atoll(t->value);
+            mod->last_expr_type = 0;
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), val, 1);
         }
 
         case TOK_FLOAT: {
             lexer_next(mod->lex);
             double val = atof(t->value);
+            mod->last_expr_type = 5;
             return LLVMConstReal(LLVMDoubleTypeInContext(mod->ctx), val);
         }
 
@@ -462,6 +499,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                     }
                 }
                 LLVMValueRef sptr = result ? result : LLVMBuildGlobalStringPtr(mod->builder, "", "empty");
+                mod->last_expr_type = 1;
                 // Handle string literal method call: "...".method(args)
                 if (lexer_peek(mod->lex)->type == TOK_DOT) {
                     lexer_next(mod->lex); // skip .
@@ -496,6 +534,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                 return sptr;
             }
             LLVMValueRef sptr = LLVMBuildGlobalStringPtr(mod->builder, sv, "str");
+            mod->last_expr_type = 1;
             // Same string-literal method dispatch for plain strings
             if (lexer_peek(mod->lex)->type == TOK_DOT) {
                 lexer_next(mod->lex);
@@ -532,11 +571,13 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
 
         case TOK_TRUE: {
             lexer_next(mod->lex);
+            mod->last_expr_type = 0;
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 1, 0);
         }
 
         case TOK_FALSE: {
             lexer_next(mod->lex);
+            mod->last_expr_type = 0;
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
         }
 
@@ -757,6 +798,11 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             const char *name = t->value;
             // Check for function call: ident(
             if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+                // Check for struct constructor: StructName(args)
+                StructInfo *si = find_struct(mod, name);
+                if (si) {
+                    mod->last_expr_type = 3; // struct returns dict
+                }
                 // Check for class constructor: ClassName(args)
                 ClassInfo *cls = find_class(mod, name);
                 if (cls) return compile_new_object(mod, cls);
@@ -771,6 +817,14 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                 compile_func_call(mod, name);
                 LLVMBasicBlockRef bb = LLVMGetInsertBlock(mod->builder);
                 LLVMValueRef last = LLVMGetLastInstruction(bb);
+                // Track return type from FuncInfo
+                for (int fi = 0; fi < mod->func_count; fi++) {
+                    if (strcmp(mod->funcs[fi].name, name) == 0) {
+                        if (mod->funcs[fi].return_type != SEVEN_TYPE_DYNAMIC)
+                            mod->last_expr_type = mod->funcs[fi].return_type;
+                        break;
+                    }
+                }
                 return last;
             }
 
@@ -1067,6 +1121,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                 fprintf(stderr, "error: undefined variable '%s'\n", name);
                 return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
             }
+            mod->last_expr_type = v->is_string;
             return load_var(mod, v);
         }
 
@@ -1078,9 +1133,11 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
         }
 
         case TOK_LBRACKET:
+            mod->last_expr_type = 2;
             return compile_array_literal(mod);
 
         case TOK_LBRACE:
+            mod->last_expr_type = 3;
             return compile_dict_literal(mod);
 
         case TOK_ASK: {
@@ -1445,6 +1502,14 @@ static void compile_assignment(SevenModule *mod) {
 
     Token *op = lexer_peek(mod->lex);
 
+    // Gradual typing: x: int = 42 or set x: str to "hello"
+    int declared_type = SEVEN_TYPE_DYNAMIC;
+    if (op->type == TOK_COLON) {
+        lexer_next(mod->lex); // skip ':'
+        declared_type = parse_type_annotation(mod);
+        op = lexer_peek(mod->lex); // re-peek for = or to
+    }
+
     // Natural mode: insert X at I in arr
     if (strcmp(name, "insert") == 0 && op->type != TOK_LPAREN) {
         compile_nat_insert(mod);
@@ -1607,6 +1672,18 @@ static void compile_assignment(SevenModule *mod) {
         int is_flt = is_float_val(val);
         int vtype = is_flt ? 5 : (is_ptr ? (rhs_is_obj ? 4 : (rhs_is_dict ? 3 : (rhs_is_array ? 2 : 1))) : 0);
         VarInfo *v = create_var(mod, name, vtype);
+
+        // Gradual typing: set declared_type on first annotation
+        if (declared_type != SEVEN_TYPE_DYNAMIC)
+            v->declared_type = declared_type;
+
+        // Gradual typing: check type constraint on assignment
+        if (v->declared_type != SEVEN_TYPE_DYNAMIC && v->declared_type != vtype) {
+            fprintf(stderr, "%s:%d: type error: variable '%s' declared as %s, got %s\n",
+                    mod->lex->filename, name_tok->line, name,
+                    seven_type_name(v->declared_type), seven_type_name(vtype));
+            mod->has_error = 1;
+        }
 
         if (is_flt) {
             // Store float bits reinterpreted as i64 in the i64 alloca
@@ -1936,6 +2013,8 @@ static void compile_func_def(SevenModule *mod) {
     char *default_strs[16] = {0};
     long default_ints[16] = {0};
     int default_is_str[16] = {0};
+    int param_declared_types[32];
+    for (int i = 0; i < 32; i++) param_declared_types[i] = SEVEN_TYPE_DYNAMIC;
 
     SevenTokenType end_paren = nat_params ? TOK_NEWLINE : TOK_RPAREN;
     if ((nat_params && lexer_peek(mod->lex)->type != TOK_NEWLINE && lexer_peek(mod->lex)->type != TOK_EOF) ||
@@ -1947,6 +2026,11 @@ static void compile_func_def(SevenModule *mod) {
         }
         Token *p = lexer_next(mod->lex);
         params[param_count] = strdup(p->value);
+        // Gradual typing: param: type
+        if (lexer_peek(mod->lex)->type == TOK_COLON) {
+            lexer_next(mod->lex); // skip ':'
+            param_declared_types[param_count] = parse_type_annotation(mod);
+        }
         // Check for default value: param = value
         if (lexer_peek(mod->lex)->type == TOK_ASSIGN) {
             lexer_next(mod->lex); // skip =
@@ -1971,6 +2055,11 @@ static void compile_func_def(SevenModule *mod) {
             }
             p = lexer_next(mod->lex);
             params[param_count] = strdup(p->value);
+            // Gradual typing: param: type
+            if (lexer_peek(mod->lex)->type == TOK_COLON) {
+                lexer_next(mod->lex);
+                param_declared_types[param_count] = parse_type_annotation(mod);
+            }
             if (lexer_peek(mod->lex)->type == TOK_ASSIGN) {
                 lexer_next(mod->lex);
                 Token *dv = lexer_next(mod->lex);
@@ -1990,6 +2079,13 @@ static void compile_func_def(SevenModule *mod) {
         }
     }
     if (!nat_params) lexer_expect(mod->lex, TOK_RPAREN);
+
+    // Gradual typing: -> return_type
+    int return_declared_type = SEVEN_TYPE_DYNAMIC;
+    if (lexer_peek(mod->lex)->type == TOK_ARROW) {
+        lexer_next(mod->lex); // skip '->'
+        return_declared_type = parse_type_annotation(mod);
+    }
 
     // Create function type
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -2032,7 +2128,9 @@ static void compile_func_def(SevenModule *mod) {
         fi->default_strs[di] = default_strs[di];
         fi->default_ints[di] = default_ints[di];
         fi->default_is_str[di] = default_is_str[di];
+        fi->param_types[di] = (di < param_count) ? param_declared_types[di] : SEVEN_TYPE_DYNAMIC;
     }
+    fi->return_type = return_declared_type;
 
     // Save current state
     LLVMValueRef prev_func = mod->current_func;
@@ -2054,7 +2152,10 @@ static void compile_func_def(SevenModule *mod) {
         free(params[0]);
     } else {
         for (int i = 0; i < param_count; i++) {
-            VarInfo *v = create_var(mod, params[i], 0);
+            int initial_type = (param_declared_types[i] != SEVEN_TYPE_DYNAMIC)
+                ? param_declared_types[i] : 0;
+            VarInfo *v = create_var(mod, params[i], initial_type);
+            v->declared_type = param_declared_types[i];
             LLVMBuildStore(mod->builder, LLVMGetParam(func, i), v->alloca);
             free(params[i]);
         }
@@ -2098,12 +2199,17 @@ static void compile_func_call(SevenModule *mod, const char *name) {
     lexer_next(mod->lex); // skip (
 
     LLVMValueRef args[32];
+    int arg_types[32];
     int arg_count = 0;
 
     if (lexer_peek(mod->lex)->type != TOK_RPAREN) {
-        args[arg_count++] = compile_expr(mod);
+        args[arg_count] = compile_expr(mod);
+        arg_types[arg_count] = mod->last_expr_type;
+        arg_count++;
         while (lexer_match(mod->lex, TOK_COMMA)) {
-            args[arg_count++] = compile_expr(mod);
+            args[arg_count] = compile_expr(mod);
+            arg_types[arg_count] = mod->last_expr_type;
+            arg_count++;
         }
     }
     lexer_expect(mod->lex, TOK_RPAREN);
@@ -2121,6 +2227,22 @@ static void compile_func_call(SevenModule *mod, const char *name) {
         fprintf(stderr, "error: undefined function '%s'\n", name);
         mod->has_error = 1;
         return;
+    }
+
+    // Call-site argument type checking (Phase 2) — skip extern/FFI functions
+    if (fi->param_count > 0 && !fi->is_extern) {
+        int n = arg_count < fi->param_count ? arg_count : fi->param_count;
+        for (int i = 0; i < n; i++) {
+            if (fi->param_types[i] != SEVEN_TYPE_DYNAMIC &&
+                arg_types[i] != SEVEN_TYPE_DYNAMIC &&
+                fi->param_types[i] != arg_types[i]) {
+                fprintf(stderr, "%s: type error: argument %d of '%s' expects %s, got %s\n",
+                        mod->lex->filename, i + 1, name,
+                        seven_type_name(fi->param_types[i]),
+                        seven_type_name(arg_types[i]));
+                mod->has_error = 1;
+            }
+        }
     }
 
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -3372,6 +3494,220 @@ static LLVMValueRef compile_new_object(SevenModule *mod, ClassInfo *cls) {
     return obj;
 }
 
+// ---- Phase 3: Struct/Enum helpers ----
+
+static StructInfo *find_struct(SevenModule *mod, const char *name) {
+    for (int i = 0; i < mod->struct_count; i++)
+        if (strcmp(mod->structs[i].name, name) == 0) return &mod->structs[i];
+    return NULL;
+}
+
+static EnumInfo *find_enum(SevenModule *mod, const char *name) {
+    for (int i = 0; i < mod->enum_count; i++)
+        if (strcmp(mod->enums[i].name, name) == 0) return &mod->enums[i];
+    return NULL;
+}
+
+// ---- Phase 3: match/case ----
+static void compile_match(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'match'
+    LLVMValueRef match_val = compile_expr(mod);
+    int match_type = mod->last_expr_type;
+    skip_newlines(mod);
+
+    LLVMBasicBlockRef entry_bb = LLVMGetInsertBlock(mod->builder);
+    LLVMValueRef parent = LLVMGetBasicBlockParent(entry_bb);
+    LLVMBasicBlockRef end_bb = LLVMAppendBasicBlockInContext(mod->ctx, parent, "match_end");
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+
+    // current_test starts as entry; each case creates a next_test block
+    LLVMBasicBlockRef current_test = LLVMAppendBasicBlockInContext(mod->ctx, parent, "case_test");
+    LLVMBuildBr(mod->builder, current_test);
+
+    while (lexer_peek(mod->lex)->type == TOK_CASE) {
+        lexer_next(mod->lex); // skip 'case'
+
+        LLVMPositionBuilderAtEnd(mod->builder, current_test);
+        LLVMValueRef case_val = compile_expr(mod);
+        int case_type = mod->last_expr_type;
+        skip_newlines(mod);
+
+        LLVMBasicBlockRef body_bb = LLVMAppendBasicBlockInContext(mod->ctx, parent, "case_body");
+        LLVMBasicBlockRef next_test = LLVMAppendBasicBlockInContext(mod->ctx, parent, "case_next");
+
+        LLVMValueRef cmp;
+        if (match_type == 1 || case_type == 1) {
+            LLVMValueRef a = val_to_ptr(mod, match_val);
+            LLVMValueRef b = val_to_ptr(mod, case_val);
+            cmp = LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(i64, (LLVMTypeRef[]){pt, pt}, 2, 0),
+                rt_str_equal, (LLVMValueRef[]){a, b}, 2, "streq");
+            cmp = LLVMBuildICmp(mod->builder, LLVMIntNE, cmp,
+                LLVMConstInt(i64, 0, 0), "match_cmp");
+        } else if (match_type == 5) {
+            cmp = LLVMBuildFCmp(mod->builder, LLVMRealOEQ,
+                val_to_double(mod, match_val), val_to_double(mod, case_val), "match_fcmp");
+        } else {
+            cmp = LLVMBuildICmp(mod->builder, LLVMIntEQ,
+                val_to_i64(mod, match_val), val_to_i64(mod, case_val), "match_cmp");
+        }
+        LLVMBuildCondBr(mod->builder, cmp, body_bb, next_test);
+
+        // Compile body
+        LLVMPositionBuilderAtEnd(mod->builder, body_bb);
+        while (lexer_peek(mod->lex)->type != TOK_CASE &&
+               lexer_peek(mod->lex)->type != TOK_ELSE &&
+               lexer_peek(mod->lex)->type != TOK_END &&
+               lexer_peek(mod->lex)->type != TOK_EOF) {
+            compile_statement(mod);
+            skip_newlines(mod);
+        }
+        if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder)))
+            LLVMBuildBr(mod->builder, end_bb);
+
+        current_test = next_test;
+    }
+
+    // else or fallthrough to end
+    LLVMPositionBuilderAtEnd(mod->builder, current_test);
+    if (lexer_peek(mod->lex)->type == TOK_ELSE) {
+        lexer_next(mod->lex); // skip 'else'
+        skip_newlines(mod);
+        while (lexer_peek(mod->lex)->type != TOK_END &&
+               lexer_peek(mod->lex)->type != TOK_EOF) {
+            compile_statement(mod);
+            skip_newlines(mod);
+        }
+        if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder)))
+            LLVMBuildBr(mod->builder, end_bb);
+    } else {
+        LLVMBuildBr(mod->builder, end_bb);
+    }
+
+    lexer_expect(mod->lex, TOK_END);
+    LLVMPositionBuilderAtEnd(mod->builder, end_bb);
+}
+
+// ---- Phase 3: struct ----
+static void compile_struct_def(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'struct'
+    Token *name_tok = lexer_next(mod->lex);
+    const char *name = name_tok->value;
+    skip_newlines(mod);
+
+    StructInfo *si = &mod->structs[mod->struct_count++];
+    si->name = strdup(name);
+    si->field_count = 0;
+
+    // Parse fields: field_name: type
+    while (lexer_peek(mod->lex)->type != TOK_END &&
+           lexer_peek(mod->lex)->type != TOK_EOF) {
+        Token *field = lexer_next(mod->lex);
+        si->field_names[si->field_count] = strdup(field->value);
+        si->field_types[si->field_count] = SEVEN_TYPE_DYNAMIC;
+        if (lexer_peek(mod->lex)->type == TOK_COLON) {
+            lexer_next(mod->lex); // skip ':'
+            si->field_types[si->field_count] = parse_type_annotation(mod);
+        }
+        si->field_count++;
+        skip_newlines(mod);
+    }
+    lexer_expect(mod->lex, TOK_END);
+
+    // Generate constructor function: StructName(field1, field2, ...) → dict
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+    LLVMTypeRef params[MAX_FIELDS];
+    for (int i = 0; i < si->field_count; i++) params[i] = i64;
+    LLVMTypeRef fn_type = LLVMFunctionType(i64, params, si->field_count, 0);
+    LLVMValueRef ctor = LLVMAddFunction(mod->module, name, fn_type);
+    LLVMBasicBlockRef bb = LLVMAppendBasicBlockInContext(mod->ctx, ctor, "entry");
+
+    LLVMValueRef prev_func = mod->current_func;
+    LLVMBasicBlockRef prev_bb = LLVMGetInsertBlock(mod->builder);
+    LLVMPositionBuilderAtEnd(mod->builder, bb);
+
+    // Create dict
+    LLVMValueRef dict = LLVMBuildCall2(mod->builder,
+        LLVMFunctionType(pt, NULL, 0, 0), rt_dict_new, NULL, 0, "dict");
+
+    // Set each field
+    for (int i = 0; i < si->field_count; i++) {
+        LLVMValueRef key = LLVMBuildGlobalStringPtr(mod->builder, si->field_names[i], "fkey");
+        LLVMValueRef val = LLVMGetParam(ctor, i);
+        dict = LLVMBuildCall2(mod->builder,
+            LLVMFunctionType(pt, (LLVMTypeRef[]){pt, pt, i64}, 3, 0),
+            rt_dict_set, (LLVMValueRef[]){dict, key, val}, 3, "dict");
+    }
+
+    // Return dict as i64
+    LLVMValueRef ret = LLVMBuildPtrToInt(mod->builder, dict, i64, "ret");
+    LLVMBuildRet(mod->builder, ret);
+
+    // Restore builder
+    LLVMPositionBuilderAtEnd(mod->builder, prev_bb);
+    mod->current_func = prev_func;
+
+    // Register as function
+    FuncInfo *fi = &mod->funcs[mod->func_count++];
+    fi->name = strdup(name);
+    fi->func = ctor;
+    fi->param_count = si->field_count;
+    fi->default_start = -1;
+    fi->is_extern = 0;
+    fi->ret_kind = 0;
+    fi->return_type = 3; // returns dict (object)
+    for (int i = 0; i < si->field_count; i++) {
+        fi->param_types[i] = si->field_types[i];
+        fi->param_kinds[i] = 0;
+        fi->default_is_str[i] = 0;
+        fi->default_strs[i] = NULL;
+        fi->default_ints[i] = 0;
+    }
+}
+
+// ---- Phase 3: enum ----
+static void compile_enum_def(SevenModule *mod) {
+    lexer_next(mod->lex); // skip 'enum'
+    Token *name_tok = lexer_next(mod->lex);
+    const char *name = name_tok->value;
+    skip_newlines(mod);
+
+    EnumInfo *ei = &mod->enums[mod->enum_count++];
+    ei->name = strdup(name);
+    ei->variant_count = 0;
+
+    // Parse variants
+    while (lexer_peek(mod->lex)->type != TOK_END &&
+           lexer_peek(mod->lex)->type != TOK_EOF) {
+        Token *variant = lexer_next(mod->lex);
+        ei->variants[ei->variant_count++] = strdup(variant->value);
+        skip_newlines(mod);
+    }
+    lexer_expect(mod->lex, TOK_END);
+
+    // Create a global dict variable for the enum
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
+    LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+
+    LLVMValueRef dict = LLVMBuildCall2(mod->builder,
+        LLVMFunctionType(pt, NULL, 0, 0), rt_dict_new, NULL, 0, "enum_dict");
+
+    for (int i = 0; i < ei->variant_count; i++) {
+        LLVMValueRef key = LLVMBuildGlobalStringPtr(mod->builder, ei->variants[i], "ekey");
+        LLVMValueRef val = LLVMConstInt(i64, i, 0);
+        dict = LLVMBuildCall2(mod->builder,
+            LLVMFunctionType(pt, (LLVMTypeRef[]){pt, pt, i64}, 3, 0),
+            rt_dict_set, (LLVMValueRef[]){dict, key, val}, 3, "enum_dict");
+    }
+
+    // Store as a variable
+    LLVMValueRef dict_i64 = LLVMBuildPtrToInt(mod->builder, dict, i64, "enum_i64");
+    VarInfo *v = create_var(mod, name, 3); // is_string=3 (dict)
+    LLVMBuildStore(mod->builder, dict_i64, v->alloca);
+}
+
 // ---- Main statement dispatcher ----
 static void compile_statement(SevenModule *mod) {
     skip_newlines(mod);
@@ -3386,6 +3722,9 @@ static void compile_statement(SevenModule *mod) {
         case TOK_FUNC:    compile_func_def(mod); break;
         case TOK_EXTERN:  compile_extern(mod); break;
         case TOK_CLASS:   compile_class_def(mod); break;
+        case TOK_MATCH:   compile_match(mod); break;
+        case TOK_STRUCT:  compile_struct_def(mod); break;
+        case TOK_ENUM:    compile_enum_def(mod); break;
         case TOK_ASSERT:  compile_assert(mod); break;
         case TOK_TRY:     compile_try_catch(mod); break;
         case TOK_ERRORSTMT: {
@@ -3807,6 +4146,22 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex); // skip 'give'
             lexer_expect(mod->lex, TOK_BACK);
             LLVMValueRef val = compile_expr(mod);
+            // Return type checking (Phase 2)
+            FuncInfo *ret_fi = NULL;
+            for (int ri = 0; ri < mod->func_count; ri++) {
+                if (mod->funcs[ri].func == mod->current_func) {
+                    ret_fi = &mod->funcs[ri]; break;
+                }
+            }
+            if (ret_fi && ret_fi->return_type != SEVEN_TYPE_DYNAMIC &&
+                mod->last_expr_type != SEVEN_TYPE_DYNAMIC &&
+                ret_fi->return_type != mod->last_expr_type) {
+                fprintf(stderr, "%s: type error: function '%s' should return %s, got %s\n",
+                        mod->lex->filename, ret_fi->name,
+                        seven_type_name(ret_fi->return_type),
+                        seven_type_name(mod->last_expr_type));
+                mod->has_error = 1;
+            }
             LLVMBuildRet(mod->builder, val_to_i64(mod, val));
             break;
         }
@@ -4146,7 +4501,8 @@ static void predeclare_functions(SevenModule *mod) {
 
         if (tt == TOK_CLASS || tt == TOK_FUNC || tt == TOK_DEFINE || tt == TOK_IF ||
             tt == TOK_WHILE || tt == TOK_EACH || tt == TOK_REPEAT || tt == TOK_TRY ||
-            tt == TOK_UNLESS || tt == TOK_CHECK) {
+            tt == TOK_UNLESS || tt == TOK_CHECK || tt == TOK_MATCH || tt == TOK_STRUCT ||
+            tt == TOK_ENUM) {
 
             if ((tt == TOK_FUNC || tt == TOK_DEFINE) && class_start_depth < 0) {
                 // Top-level function — pre-declare it
@@ -4165,6 +4521,7 @@ static void predeclare_functions(SevenModule *mod) {
                             SevenTokenType pt2 = lex->tokens[j].type;
                             if (pt2 == TOK_MANY) { is_variadic = 1; j++; }
                             else if (pt2 == TOK_COMMA) { j++; }
+                            else if (pt2 == TOK_COLON) { j += 2; } // skip : type
                             else if (pt2 == TOK_ASSIGN) {
                                 j++;
                                 while (j < lex->count && lex->tokens[j].type != TOK_COMMA &&
@@ -4182,6 +4539,8 @@ static void predeclare_functions(SevenModule *mod) {
                         fi->param_count = is_variadic ? -1 : param_count;
                         fi->default_start = -1;
                         fi->is_extern = 0;
+                        fi->return_type = SEVEN_TYPE_DYNAMIC;
+                        for (int pi = 0; pi < 16; pi++) fi->param_types[pi] = SEVEN_TYPE_DYNAMIC;
                     }
                 }
             }

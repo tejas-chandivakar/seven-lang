@@ -1,0 +1,22 @@
+!! Test time functions
+
+!! time() should return a reasonable epoch
+t = time()
+show t
+assert t > 1000000000
+
+!! clock() should return nanoseconds
+c = clock()
+show c
+assert c > 0
+
+!! time_format
+s = time_format(0, "%Y")
+show s
+assert s == "1970"
+
+s2 = time_format(1000000000, "%Y")
+show s2
+assert s2 == "2001"
+
+show "all time tests passed!"

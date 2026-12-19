@@ -1,8 +1,8 @@
 # SEVEN Language Specification
 
-**Version:** 0.9 (Phase 9 — Testing Framework)
+**Version:** 1.5 (Phase 16 + Gradual Typing)
 **Author:** Tejas Chandivakar
-**Status:** Phase 9 complete — Testing Framework
+**Status:** Phase 16 complete — LLVM backend v1.5, Gradual Typing, match/case, struct, enum
 
 ---
 
@@ -330,6 +330,17 @@ index_expr  = expression ;    (* negative allowed *)
 | `env(name)` | Get environment variable |
 | `system(cmd)` | Execute shell command, return exit code |
 | `assert(cond, msg)` | Assert condition is truthy; prints message to stderr and exits with code 1 on failure |
+
+### JSON Functions (Phase 16)
+| Function | Description |
+|----------|-------------|
+| `json_parse(str)` | Parse JSON string into SEVEN value (dict/array/int/string) |
+| `json_stringify(val)` | Convert SEVEN value to JSON string |
+
+### Time Functions (Phase 16)
+| Function | Description |
+|----------|-------------|
+| `time_format(epoch, fmt)` | Format Unix timestamp with strftime pattern |
 
 ### String Methods
 Called on string values with dot syntax: `s.upper()`, `s.lower()`, etc.

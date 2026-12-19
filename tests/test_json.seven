@@ -1,0 +1,49 @@
+!! Test JSON parse and stringify
+
+!! Stringify basic values
+s1 = json_stringify(42)
+show s1
+assert s1 == "42"
+
+s2 = json_stringify(0)
+show s2
+assert s2 == "null"
+
+!! Parse array
+a = json_parse("[10,20,30]")
+show len(a)
+assert len(a) == 3
+show a[0]
+assert a[0] == 10
+show a[2]
+assert a[2] == 30
+
+!! Stringify array
+s3 = json_stringify(a)
+show s3
+assert s3 == "[10,20,30]"
+
+!! Stringify string
+s4 = json_stringify("hello")
+show s4
+assert s4 == "\"hello\""
+
+!! Parse object from file (avoids brace interpolation)
+raw = file_read("tests/test_json_data.json")
+show raw
+j = json_parse(raw)
+n = map_get(j, "name")
+show n
+assert n == "SEVEN"
+v = map_get(j, "version")
+show v
+assert v == 2
+
+!! Nested array inside object
+tags = map_get(j, "tags")
+show len(tags)
+assert len(tags) == 2
+show tags[0]
+assert tags[0] == "lang"
+
+show "all json tests passed!"

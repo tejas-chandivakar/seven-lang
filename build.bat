@@ -8,7 +8,7 @@ REM ============================================================
 setlocal enabledelayedexpansion
 
 echo.
-echo  SEVEN Language v1.4 — Windows Build
+echo  SEVEN Language v1.5 — Windows Build
 echo  ====================================
 echo.
 

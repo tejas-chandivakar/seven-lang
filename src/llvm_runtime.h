@@ -18,6 +18,7 @@ char *seven_str_concat(const char *a, const char *b);
 int64_t seven_str_len(const char *s);
 int64_t seven_str_equal(const char *a, const char *b);
 char *seven_str_from_int(int64_t n);
+char *seven_val_to_str(int64_t val);
 int64_t seven_str_to_int(const char *s);
 char *seven_str_upper(const char *s);
 char *seven_str_lower(const char *s);
@@ -37,7 +38,7 @@ char *seven_str_char_at(const char *s, int64_t idx);
 // Stored as int64_t* on heap
 int64_t *seven_arr_new(void);
 int64_t seven_arr_len(int64_t *arr);
-void seven_arr_push(int64_t *arr, int64_t val);
+int64_t *seven_arr_push(int64_t *arr, int64_t val);
 int64_t seven_arr_pop(int64_t *arr);
 int64_t seven_arr_get(int64_t *arr, int64_t idx);
 void seven_arr_set(int64_t *arr, int64_t idx, int64_t val);
@@ -93,6 +94,7 @@ void seven_file_delete(const char *path);
 int64_t seven_time(void);
 int64_t seven_clock_ns(void);
 void seven_sleep(int64_t seconds);
+char *seven_time_format(int64_t epoch, const char *fmt);
 char *seven_env(const char *name);
 int64_t seven_system(const char *cmd);
 
@@ -102,8 +104,17 @@ void seven_show_int(int64_t val);
 void seven_show_str(const char *s);
 void seven_show_val(int64_t val);
 void seven_show_float(double d);
+void seven_show_err(const char *s);
 void seven_show_raw(const char *s);
 void seven_show_raw_val(int64_t val);
+
+// ---- JSON ----
+int64_t seven_json_parse(const char *s);
+char *seven_json_stringify(int64_t val);
+
+// ---- Dynamic value helpers ----
+int64_t seven_val_eq(int64_t a, int64_t b);
+int64_t seven_val_len(int64_t val);
 
 // ---- Float support ----
 char *seven_float_to_str(double d);

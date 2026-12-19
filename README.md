@@ -95,7 +95,7 @@ seven-lang/
 ├── site/          Website (seven-language.github.io)
 ├── installer/     Windows installer (Inno Setup)
 ├── examples/      Example .seven programs
-├── tests/         Test suite (70+ tests)
+├── tests/         Test suite (91 tests)
 ├── docs/          Language specification
 ├── editor/        VS Code syntax extension
 ├── build/         Compiled artifacts

@@ -23,7 +23,7 @@ static LLVMValueRef rt_str_concat, rt_str_len, rt_str_equal;
 static LLVMValueRef rt_str_upper, rt_str_lower, rt_str_trim;
 static LLVMValueRef rt_str_contains, rt_str_replace, rt_str_substr;
 static LLVMValueRef rt_str_find, rt_str_count, rt_str_pad;
-static LLVMValueRef rt_str_from_int, rt_str_to_int;
+static LLVMValueRef rt_str_from_int, rt_str_to_int, rt_val_to_str;
 static LLVMValueRef rt_ord, rt_chr, rt_str_char_at;
 static LLVMValueRef rt_arr_new, rt_arr_len, rt_arr_push, rt_arr_pop;
 static LLVMValueRef rt_arr_get, rt_arr_set, rt_arr_sort, rt_arr_reverse;
@@ -36,8 +36,10 @@ static LLVMValueRef rt_sum, rt_avg, rt_abs_val;
 static LLVMValueRef rt_hex, rt_bin, rt_bool_fn, rt_number;
 static LLVMValueRef rt_file_exists, rt_file_write, rt_file_read;
 static LLVMValueRef rt_file_append, rt_file_delete;
-static LLVMValueRef rt_time, rt_clock_ns, rt_sleep_fn, rt_env, rt_system_fn;
-static LLVMValueRef rt_ask, rt_show_int, rt_show_str, rt_show_val, rt_show_raw, rt_show_raw_val;
+static LLVMValueRef rt_time, rt_clock_ns, rt_sleep_fn, rt_time_format, rt_env, rt_system_fn;
+static LLVMValueRef rt_json_parse, rt_json_stringify;
+static LLVMValueRef rt_ask, rt_show_int, rt_show_str, rt_show_val, rt_show_raw, rt_show_raw_val, rt_show_err;
+static LLVMValueRef rt_val_eq, rt_val_len;
 static LLVMValueRef rt_show_float, rt_float_to_str, rt_fsqrt, rt_ffloor, rt_fceil;
 static LLVMValueRef rt_fround, rt_fabs, rt_fpow, rt_int_to_float, rt_float_to_int, rt_str_to_float;
 static LLVMValueRef rt_dict_new, rt_dict_len, rt_dict_set, rt_dict_get;
@@ -277,6 +279,7 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_str_count, "seven_str_count", i64, 2, i8ptr, i8ptr);
     FN(rt_str_pad, "seven_str_pad", i8ptr, 3, i8ptr, i64, i8ptr);
     FN(rt_str_from_int, "seven_str_from_int", i8ptr, 1, i64);
+    FN(rt_val_to_str, "seven_val_to_str", i8ptr, 1, i64);
     FN(rt_str_to_int, "seven_str_to_int", i64, 1, i8ptr);
     FN(rt_ord, "seven_ord", i64, 1, i8ptr);
     FN(rt_chr, "seven_chr", i8ptr, 1, i64);
@@ -333,6 +336,9 @@ static void declare_externals(SevenModule *mod) {
     FN0(rt_time, "seven_time", i64);
     FN0(rt_clock_ns, "seven_clock_ns", i64);
     FN(rt_sleep_fn, "seven_sleep", v, 1, i64);
+    FN(rt_time_format, "seven_time_format", i8ptr, 2, i64, i8ptr);
+    FN(rt_json_parse, "seven_json_parse", i64, 1, i8ptr);
+    FN(rt_json_stringify, "seven_json_stringify", i8ptr, 1, i64);
     FN(rt_env, "seven_env", i8ptr, 1, i8ptr);
     FN(rt_system_fn, "seven_system", i64, 1, i8ptr);
 
@@ -343,6 +349,9 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_show_val, "seven_show_val", v, 1, i64);
     FN(rt_show_raw, "seven_show_raw", v, 1, i8ptr);
     FN(rt_show_raw_val, "seven_show_raw_val", v, 1, i64);
+    FN(rt_show_err, "seven_show_err", v, 1, i8ptr);
+    FN(rt_val_eq, "seven_val_eq", i64, 2, i64, i64);
+    FN(rt_val_len, "seven_val_len", i64, 1, i64);
 
     // Float functions
     LLVMTypeRef f64 = LLVMDoubleTypeInContext(mod->ctx);
@@ -464,8 +473,20 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                         LLVMValueRef val;
                         if (vi) {
                             val = load_var(mod, vi);
-                            if (vi->is_string != 1) {
-                                // Convert int to string
+                            if (vi->is_string == 5) {
+                                // Float → string
+                                LLVMTypeRef f64 = LLVMDoubleTypeInContext(mod->ctx);
+                                LLVMValueRef fv = LLVMBuildBitCast(mod->builder, val, f64, "f");
+                                val = LLVMBuildCall2(mod->builder,
+                                    LLVMFunctionType(pt, (LLVMTypeRef[]){f64}, 1, 0),
+                                    rt_float_to_str, (LLVMValueRef[]){fv}, 1, "ftos");
+                            } else if (vi->is_string == 0 && vi->declared_type == SEVEN_TYPE_DYNAMIC) {
+                                // Dynamic type — use heuristic (may be string pointer)
+                                val = LLVMBuildCall2(mod->builder,
+                                    LLVMFunctionType(pt, (LLVMTypeRef[]){i64t}, 1, 0),
+                                    rt_val_to_str, (LLVMValueRef[]){val}, 1, "vtos");
+                            } else if (vi->is_string != 1 && vi->is_string != 2 && vi->is_string != 3) {
+                                // Known int → string
                                 val = LLVMBuildCall2(mod->builder,
                                     LLVMFunctionType(pt, (LLVMTypeRef[]){i64t}, 1, 0),
                                     rt_str_from_int, (LLVMValueRef[]){val}, 1, "itos");
@@ -936,8 +957,10 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
                     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
                     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
                     LLVMValueRef args[] = { obj, val_to_i64(mod, a1) };
-                    LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt, i64}, 2, 0), rt_arr_push, args, 2, "");
-                    return obj;
+                    LLVMValueRef result = LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, i64}, 2, 0), rt_arr_push, args, 2, "push");
+                    LLVMValueRef as_i64 = LLVMBuildPtrToInt(mod->builder, result, i64, "ptoi");
+                    LLVMBuildStore(mod->builder, as_i64, v->alloca);
+                    return result;
                 } else if (strcmp(mname, "pop") == 0) {
                     lexer_expect(mod->lex, TOK_RPAREN);
                     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
@@ -1352,6 +1375,19 @@ static LLVMValueRef compile_comparison(SevenModule *mod) {
             }
             LLVMValueRef fcmp = LLVMBuildFCmp(mod->builder, fpred, val_to_double(mod, left), val_to_double(mod, right), "fcmp");
             return LLVMBuildZExt(mod->builder, fcmp, LLVMInt64TypeInContext(mod->ctx), "fcmp_ext");
+        }
+        // For EQ/NEQ on i64 values, use runtime heuristic (may be string pointers)
+        if (pred == LLVMIntEQ || pred == LLVMIntNE) {
+            LLVMTypeRef i64t = LLVMInt64TypeInContext(mod->ctx);
+            LLVMValueRef eq = LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(i64t, (LLVMTypeRef[]){i64t, i64t}, 2, 0),
+                rt_val_eq, (LLVMValueRef[]){left, right}, 2, "valeq");
+            if (pred == LLVMIntNE) {
+                LLVMValueRef zero = LLVMConstInt(i64t, 0, 0);
+                LLVMValueRef c = LLVMBuildICmp(mod->builder, LLVMIntEQ, eq, zero, "neq");
+                return LLVMBuildZExt(mod->builder, c, i64t, "neq_ext");
+            }
+            return eq;
         }
         LLVMValueRef cmp = LLVMBuildICmp(mod->builder, pred, left, right, "cmp");
         return LLVMBuildZExt(mod->builder, cmp, LLVMInt64TypeInContext(mod->ctx), "cmp_ext");
@@ -2403,10 +2439,12 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
         Token *peek = lexer_peek(mod->lex);
         int arg_is_array = 0;
         int arg_is_dict = 0;
+        int arg_is_dynamic = 0;
         if (peek->type == TOK_IDENT) {
             VarInfo *vv = find_var(mod, peek->value);
             if (vv && vv->is_string == 2) arg_is_array = 1;
-            if (vv && vv->is_string == 3) arg_is_dict = 1;
+            else if (vv && vv->is_string == 3) arg_is_dict = 1;
+            else if (vv && vv->is_string == 0 && vv->declared_type == SEVEN_TYPE_DYNAMIC) arg_is_dynamic = 1;
         } else if (peek->type == TOK_LBRACKET) {
             arg_is_array = 1;
         } else if (peek->type == TOK_LBRACE) {
@@ -2417,6 +2455,8 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
             return CALL1(rt_dict_len, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
         if (arg_is_array)
             return CALL1(rt_arr_len, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+        if (arg_is_dynamic)
+            return CALL1(rt_val_len, i64, i64, is_ptr_val(a) ? val_to_i64(mod, a) : a);
         return CALL1(rt_str_len, i64, pt, STR(a));
     }
     if (strcmp(name, "upper") == 0) {
@@ -2664,11 +2704,18 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
         return CALL2(rt_arr_step, pt, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
     }
     if (strcmp(name, "push") == 0) {
-        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        PARSE_ARGS_START;
+        Token *arr_tok = lexer_peek(mod->lex);
+        VarInfo *arr_var = (arr_tok->type == TOK_IDENT) ? find_var(mod, arr_tok->value) : NULL;
+        LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
         LLVMValueRef ap = val_to_ptr(mod, a);
-        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){pt, i64}, 2, 0),
-            rt_arr_push, (LLVMValueRef[]){ap, val_to_i64(mod, b)}, 2, "");
-        return ap;
+        LLVMValueRef result = LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt, i64}, 2, 0),
+            rt_arr_push, (LLVMValueRef[]){ap, val_to_i64(mod, b)}, 2, "push");
+        if (arr_var) {
+            LLVMValueRef as_i64 = LLVMBuildPtrToInt(mod->builder, result, i64, "ptoi");
+            LLVMBuildStore(mod->builder, as_i64, arr_var->alloca);
+        }
+        return result;
     }
     if (strcmp(name, "pop") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
@@ -2739,6 +2786,18 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
     if (strcmp(name, "clock") == 0 || strcmp(name, "clock_ns") == 0) {
         PARSE_ARGS_START; PARSE_ARGS_END;
         return LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, NULL, 0, 0), rt_clock_ns, NULL, 0, "clock");
+    }
+    if (strcmp(name, "json_parse") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_json_parse, i64, pt, STR(a));
+    }
+    if (strcmp(name, "json_stringify") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_json_stringify, pt, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "time_format") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_time_format, pt, i64, pt, val_to_i64(mod, a), STR(b));
     }
     if (strcmp(name, "env") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
@@ -3777,7 +3836,7 @@ static void compile_statement(SevenModule *mod) {
         // #1,2: say → alias for show
         case TOK_SAY:     compile_show(mod); break;
 
-        // #4: warn → alias for err (show to stderr)
+        // #4: warn → show to stderr
         case TOK_WARN: {
             lexer_next(mod->lex);
             LLVMValueRef msg = compile_expr(mod);
@@ -3785,7 +3844,7 @@ static void compile_statement(SevenModule *mod) {
             LLVMValueRef msg_ptr = is_ptr_val(msg) ? msg : val_to_ptr(mod, msg);
             LLVMBuildCall2(mod->builder,
                 LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0),
-                rt_show_str, (LLVMValueRef[]){msg_ptr}, 1, "");
+                rt_show_err, (LLVMValueRef[]){msg_ptr}, 1, "");
             break;
         }
 

@@ -57,6 +57,25 @@ char *seven_str_from_int(int64_t n) {
     return strdup(buf);
 }
 
+char *seven_val_to_str(int64_t val) {
+    if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+            const char *s = (const char *)(uintptr_t)val;
+            int ok = 1;
+            for (int i = 0; i < 4 && s[i] != '\0'; i++) {
+                unsigned char c = (unsigned char)s[i];
+                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') { ok = 0; break; }
+            }
+            if (ok && s[0] != '\0') return (char *)(uintptr_t)val;
+        }
+#else
+        return (char *)(uintptr_t)val;
+#endif
+    }
+    return seven_str_from_int(val);
+}
+
 int64_t seven_str_to_int(const char *s) {
     return s ? atoll(s) : 0;
 }
@@ -194,17 +213,18 @@ int64_t seven_arr_len(int64_t *arr) {
     return arr ? arr[0] : 0;
 }
 
-void seven_arr_push(int64_t *arr, int64_t val) {
-    if (!arr) return;
+int64_t *seven_arr_push(int64_t *arr, int64_t val) {
+    if (!arr) return arr;
     int64_t count = arr[0];
     int64_t cap = arr[1];
     if (count >= cap) {
-        // Can't realloc in-place with this design, so just use large initial
-        // For now, cap at capacity
-        return;
+        cap = cap * 2;
+        arr = realloc(arr, sizeof(int64_t) * (cap + 2));
+        arr[1] = cap;
     }
     arr[2 + count] = val;
     arr[0] = count + 1;
+    return arr;
 }
 
 int64_t seven_arr_pop(int64_t *arr) {
@@ -238,7 +258,7 @@ int64_t *seven_arr_slice(int64_t *arr, int64_t start, int64_t end) {
     if (start < 0) start = 0;
     if (end > count) end = count;
     for (int64_t i = start; i < end; i++)
-        seven_arr_push(r, arr[2 + i]);
+        r = seven_arr_push(r, arr[2 + i]);
     return r;
 }
 
@@ -246,7 +266,7 @@ int64_t *seven_arr_step(int64_t *arr, int64_t step) {
     int64_t *r = seven_arr_new();
     if (!arr || step <= 0) return r;
     for (int64_t i = 0; i < arr[0]; i += step)
-        seven_arr_push(r, arr[2 + i]);
+        r = seven_arr_push(r, arr[2 + i]);
     return r;
 }
 
@@ -280,8 +300,8 @@ int64_t *seven_arr_insert_ret(int64_t *arr, int64_t idx, int64_t val) {
 
 int64_t *seven_arr_concat(int64_t *a, int64_t *b) {
     int64_t *r = seven_arr_new();
-    if (a) for (int64_t i = 0; i < a[0]; i++) seven_arr_push(r, a[2 + i]);
-    if (b) for (int64_t i = 0; i < b[0]; i++) seven_arr_push(r, b[2 + i]);
+    if (a) for (int64_t i = 0; i < a[0]; i++) r = seven_arr_push(r, a[2 + i]);
+    if (b) for (int64_t i = 0; i < b[0]; i++) r = seven_arr_push(r, b[2 + i]);
     return r;
 }
 
@@ -347,9 +367,9 @@ int64_t *seven_arr_range(int64_t start, int64_t end, int64_t step) {
     int64_t *r = seven_arr_new();
     if (step == 0) step = 1;
     if (step > 0) {
-        for (int64_t i = start; i < end; i += step) seven_arr_push(r, i);
+        for (int64_t i = start; i < end; i += step) r = seven_arr_push(r, i);
     } else {
-        for (int64_t i = start; i > end; i += step) seven_arr_push(r, i);
+        for (int64_t i = start; i > end; i += step) r = seven_arr_push(r, i);
     }
     return r;
 }
@@ -366,14 +386,14 @@ int64_t *seven_arr_unique(int64_t *arr) {
     if (!arr) return r;
     for (int64_t i = 0; i < arr[0]; i++) {
         if (seven_arr_find(r, arr[2 + i]) == -1)
-            seven_arr_push(r, arr[2 + i]);
+            r = seven_arr_push(r, arr[2 + i]);
     }
     return r;
 }
 
 int64_t *seven_arr_fill(int64_t count, int64_t val) {
     int64_t *r = seven_arr_new();
-    for (int64_t i = 0; i < count; i++) seven_arr_push(r, val);
+    for (int64_t i = 0; i < count; i++) r = seven_arr_push(r, val);
     return r;
 }
 
@@ -475,7 +495,7 @@ int64_t *seven_dict_keys(int64_t *dict) {
     if (!dict) return arr;
     int64_t count = dict[0];
     for (int64_t i = 0; i < count; i++) {
-        seven_arr_push(arr, dict[2 + i * 2]);
+        arr = seven_arr_push(arr, dict[2 + i * 2]);
     }
     return arr;
 }
@@ -485,7 +505,7 @@ int64_t *seven_dict_values(int64_t *dict) {
     if (!dict) return arr;
     int64_t count = dict[0];
     for (int64_t i = 0; i < count; i++) {
-        seven_arr_push(arr, dict[2 + i * 2 + 1]);
+        arr = seven_arr_push(arr, dict[2 + i * 2 + 1]);
     }
     return arr;
 }
@@ -657,6 +677,15 @@ void seven_sleep(int64_t seconds) {
 #endif
 }
 
+char *seven_time_format(int64_t epoch, const char *fmt) {
+    time_t t = (time_t)epoch;
+    struct tm *tm = localtime(&t);
+    if (!tm) return strdup("");
+    char buf[256];
+    strftime(buf, sizeof(buf), fmt ? fmt : "%Y-%m-%d %H:%M:%S", tm);
+    return strdup(buf);
+}
+
 char *seven_env(const char *name) {
 #ifdef _WIN32
     char buf[4096];
@@ -691,6 +720,10 @@ void seven_show_int(int64_t val) {
 
 void seven_show_str(const char *s) {
     printf("%s\n", s ? s : "");
+}
+
+void seven_show_err(const char *s) {
+    fprintf(stderr, "%s\n", s ? s : "");
 }
 
 void seven_show_raw(const char *s) {
@@ -783,6 +816,53 @@ void seven_show_val(int64_t val) {
     printf("%" PRId64 "\n", val);
 }
 
+// ---- Dynamic value length ----
+// Heuristic: determine if value is array/dict/string and return length
+int64_t seven_val_len(int64_t val) {
+    if (val == 0) return 0;
+    if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)val, 16)) {
+#endif
+            int64_t *arr = (int64_t *)(uintptr_t)val;
+            int64_t count = arr[0];
+            int64_t cap = arr[1];
+            if (count >= 0 && count <= 1000000 && cap >= count && cap <= 10000000) {
+                return count;
+            }
+            return seven_str_len((const char *)(uintptr_t)val);
+#ifdef _WIN32
+        }
+#endif
+    }
+    return 0;
+}
+
+// ---- Dynamic value comparison ----
+// Heuristic: if both values look like heap pointers, try string comparison
+static int is_likely_ptr(int64_t val) {
+    return val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF;
+}
+
+int64_t seven_val_eq(int64_t a, int64_t b) {
+    if (a == b) return 1;
+    if (is_likely_ptr(a) && is_likely_ptr(b)) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)a, 1) && !IsBadReadPtr((void*)(uintptr_t)b, 1)) {
+            const char *sa = (const char *)(uintptr_t)a;
+            const char *sb = (const char *)(uintptr_t)b;
+            if (sa[0] != '\0' && sb[0] != '\0')
+                return strcmp(sa, sb) == 0 ? 1 : 0;
+        }
+#else
+        const char *sa = (const char *)(uintptr_t)a;
+        const char *sb = (const char *)(uintptr_t)b;
+        return strcmp(sa, sb) == 0 ? 1 : 0;
+#endif
+    }
+    return 0;
+}
+
 // ---- Try/Catch support ----
 
 #define MAX_TRY_DEPTH 32
@@ -860,7 +940,7 @@ int64_t seven_str_endswith(const char *s, const char *suffix) {
 int64_t *seven_str_split(const char *s, const char *delim) {
     int64_t *arr = seven_arr_new();
     if (!s || !delim || !*delim) {
-        seven_arr_push(arr, (int64_t)(intptr_t)strdup(s ? s : ""));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(s ? s : ""));
         return arr;
     }
     char *copy = strdup(s);
@@ -869,11 +949,11 @@ int64_t *seven_str_split(const char *s, const char *delim) {
     while (1) {
         char *found = strstr(p, delim);
         if (!found) {
-            seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+            arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
             break;
         }
         *found = '\0';
-        seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
         p = found + dlen;
     }
     free(copy);
@@ -908,7 +988,7 @@ void seven_set_args(int argc, char **argv) {
 int64_t *seven_args(void) {
     int64_t *arr = seven_arr_new();
     for (int i = 0; i < s_argc; i++)
-        seven_arr_push(arr, (int64_t)(intptr_t)strdup(s_argv[i]));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(s_argv[i]));
     return arr;
 }
 
@@ -922,7 +1002,7 @@ int64_t *seven_lines(const char *path) {
     while (fgets(buf, sizeof(buf), f)) {
         size_t len = strlen(buf);
         if (len > 0 && buf[len - 1] == '\n') buf[len - 1] = '\0';
-        seven_arr_push(arr, (int64_t)(intptr_t)strdup(buf));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(buf));
     }
     fclose(f);
     return arr;
@@ -942,4 +1022,208 @@ void seven_arr_shuffle(int64_t *arr) {
         arr[2 + i] = arr[2 + j];
         arr[2 + j] = tmp;
     }
+}
+
+// ---- JSON support ----
+
+static const char *json_skip_ws(const char *p) {
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    return p;
+}
+
+static int64_t json_parse_value(const char **pp);
+
+static int64_t json_parse_string(const char **pp) {
+    const char *p = *pp;
+    if (*p != '"') return (int64_t)(intptr_t)strdup("");
+    p++;
+    char buf[4096];
+    int i = 0;
+    while (*p && *p != '"' && i < 4095) {
+        if (*p == '\\' && p[1]) {
+            p++;
+            switch (*p) {
+                case 'n': buf[i++] = '\n'; break;
+                case 't': buf[i++] = '\t'; break;
+                case 'r': buf[i++] = '\r'; break;
+                case '"': buf[i++] = '"'; break;
+                case '\\': buf[i++] = '\\'; break;
+                default: buf[i++] = *p; break;
+            }
+        } else {
+            buf[i++] = *p;
+        }
+        p++;
+    }
+    buf[i] = '\0';
+    if (*p == '"') p++;
+    *pp = p;
+    return (int64_t)(intptr_t)strdup(buf);
+}
+
+static int64_t json_parse_number(const char **pp) {
+    const char *p = *pp;
+    char buf[64];
+    int i = 0;
+    if (*p == '-') buf[i++] = *p++;
+    while (*p >= '0' && *p <= '9' && i < 63) buf[i++] = *p++;
+    buf[i] = '\0';
+    *pp = p;
+    return atoll(buf);
+}
+
+static int64_t json_parse_array(const char **pp) {
+    const char *p = *pp;
+    p++; // skip [
+    int64_t *arr = seven_arr_new();
+    p = json_skip_ws(p);
+    if (*p == ']') { *pp = p + 1; return (int64_t)(intptr_t)arr; }
+    while (*p) {
+        p = json_skip_ws(p);
+        int64_t val = json_parse_value(&p);
+        arr = seven_arr_push(arr, val);
+        p = json_skip_ws(p);
+        if (*p == ',') p++;
+        else break;
+    }
+    p = json_skip_ws(p);
+    if (*p == ']') p++;
+    *pp = p;
+    return (int64_t)(intptr_t)arr;
+}
+
+static int64_t json_parse_object(const char **pp) {
+    const char *p = *pp;
+    p++; // skip {
+    int64_t *dict = seven_dict_new();
+    p = json_skip_ws(p);
+    if (*p == '}') { *pp = p + 1; return (int64_t)(intptr_t)dict; }
+    while (*p) {
+        p = json_skip_ws(p);
+        int64_t key = json_parse_string(&p);
+        p = json_skip_ws(p);
+        if (*p == ':') p++;
+        p = json_skip_ws(p);
+        int64_t val = json_parse_value(&p);
+        dict = seven_dict_set(dict, (const char*)(uintptr_t)key, val);
+        p = json_skip_ws(p);
+        if (*p == ',') p++;
+        else break;
+    }
+    p = json_skip_ws(p);
+    if (*p == '}') p++;
+    *pp = p;
+    return (int64_t)(intptr_t)dict;
+}
+
+static int64_t json_parse_value(const char **pp) {
+    const char *p = json_skip_ws(*pp);
+    *pp = p;
+    if (*p == '"') return json_parse_string(pp);
+    if (*p == '[') return json_parse_array(pp);
+    if (*p == '{') return json_parse_object(pp);
+    if (*p == 't' && strncmp(p, "true", 4) == 0) { *pp = p + 4; return 1; }
+    if (*p == 'f' && strncmp(p, "false", 5) == 0) { *pp = p + 5; return 0; }
+    if (*p == 'n' && strncmp(p, "null", 4) == 0) { *pp = p + 4; return 0; }
+    if (*p == '-' || (*p >= '0' && *p <= '9')) return json_parse_number(pp);
+    return 0;
+}
+
+int64_t seven_json_parse(const char *s) {
+    if (!s) return 0;
+    const char *p = s;
+    return json_parse_value(&p);
+}
+
+static void json_append(char **buf, int *len, int *cap, const char *s) {
+    int slen = (int)strlen(s);
+    while (*len + slen + 1 > *cap) {
+        *cap *= 2;
+        *buf = realloc(*buf, *cap);
+    }
+    memcpy(*buf + *len, s, slen);
+    *len += slen;
+    (*buf)[*len] = '\0';
+}
+
+static int is_json_string_ptr(int64_t val) {
+    if (val <= 0x10000) return 0;
+    if (val >= (int64_t)0x7FFFFFFFFFFF) return 0;
+#ifdef _WIN32
+    if (IsBadReadPtr((void*)(uintptr_t)val, 8)) return 0;
+#endif
+    int64_t *arr = (int64_t *)(uintptr_t)val;
+    int64_t a = arr[0], b = arr[1];
+    if (a >= 0 && a <= 1000000 && b >= a && b <= 10000000) return 0;
+    const char *s = (const char *)(uintptr_t)val;
+    for (int i = 0; i < 8 && s[i]; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 && c != '\n' && c != '\t' && c != '\r') return 0;
+    }
+    return 1;
+}
+
+static void json_stringify_val(int64_t val, char **buf, int *len, int *cap);
+
+static void json_stringify_val(int64_t val, char **buf, int *len, int *cap) {
+    if (val == 0) { json_append(buf, len, cap, "null"); return; }
+    if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
+#ifdef _WIN32
+        if (!IsBadReadPtr((void*)(uintptr_t)val, 16)) {
+#endif
+            int64_t *arr = (int64_t *)(uintptr_t)val;
+            int64_t count = arr[0], acap = arr[1];
+            if (count >= 0 && count <= 1000000 && acap >= count && acap <= 10000000) {
+                if (count > 0 && (arr[2] > 0x10000) &&
+#ifdef _WIN32
+                    !IsBadReadPtr((void*)(uintptr_t)arr[2], 1) &&
+#endif
+                    is_json_string_ptr(arr[2])) {
+                    json_append(buf, len, cap, "{");
+                    for (int64_t i = 0; i < count; i++) {
+                        if (i > 0) json_append(buf, len, cap, ",");
+                        json_append(buf, len, cap, "\"");
+                        json_append(buf, len, cap, (const char*)(uintptr_t)arr[2 + i * 2]);
+                        json_append(buf, len, cap, "\":");
+                        json_stringify_val(arr[2 + i * 2 + 1], buf, len, cap);
+                    }
+                    json_append(buf, len, cap, "}");
+                } else {
+                    json_append(buf, len, cap, "[");
+                    for (int64_t i = 0; i < count; i++) {
+                        if (i > 0) json_append(buf, len, cap, ",");
+                        json_stringify_val(arr[2 + i], buf, len, cap);
+                    }
+                    json_append(buf, len, cap, "]");
+                }
+                return;
+            }
+            if (is_json_string_ptr(val)) {
+                json_append(buf, len, cap, "\"");
+                const char *s = (const char*)(uintptr_t)val;
+                for (int i = 0; s[i]; i++) {
+                    if (s[i] == '"') json_append(buf, len, cap, "\\\"");
+                    else if (s[i] == '\\') json_append(buf, len, cap, "\\\\");
+                    else if (s[i] == '\n') json_append(buf, len, cap, "\\n");
+                    else if (s[i] == '\t') json_append(buf, len, cap, "\\t");
+                    else { char c[2] = {s[i], 0}; json_append(buf, len, cap, c); }
+                }
+                json_append(buf, len, cap, "\"");
+                return;
+            }
+#ifdef _WIN32
+        }
+#endif
+    }
+    char num[32];
+    snprintf(num, sizeof(num), "%" PRId64, val);
+    json_append(buf, len, cap, num);
+}
+
+char *seven_json_stringify(int64_t val) {
+    int len = 0, cap = 256;
+    char *buf = malloc(cap);
+    buf[0] = '\0';
+    json_stringify_val(val, &buf, &len, &cap);
+    return buf;
 }

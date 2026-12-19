@@ -137,6 +137,9 @@
                     <a href="#arrays" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Arrays</a>
                     <a href="#imports" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Imports</a>
                     <a href="#errors" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Error Handling</a>
+                    <a href="#typesystem" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Type System</a>
+                    <a href="#match" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Match / Case</a>
+                    <a href="#structs" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Structs & Enums</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Standard Library</p>
                     <a href="#builtin-string" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">String Functions</a>
@@ -540,6 +543,130 @@
 
 <span class="cm">!! Throw custom errors</span>
 <span class="kw">error</span> <span class="str">"Something went wrong"</span></code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Type System (Gradual Typing) -->
+                    <section id="typesystem" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Type System</h2>
+                        <p class="text-gray-400 text-sm mb-4">SEVEN uses <strong class="text-white">gradual typing</strong> — type annotations are optional. Dynamic code runs as before; annotated code gets compile-time type checking.</p>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Variable Type Annotations</h3>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="op">x</span>: <span class="kw">int</span> = <span class="num">42</span>
+<span class="op">name</span>: <span class="kw">str</span> = <span class="str">"SEVEN"</span>
+<span class="op">pi</span>: <span class="kw">float</span> = <span class="num">3.14</span>
+<span class="op">items</span>: <span class="kw">array</span> = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]
+<span class="op">config</span>: <span class="kw">dict</span> = {<span class="str">"debug"</span>: <span class="num">1</span>}
+
+<span class="cm">!! Dynamic (no annotation) — still works</span>
+<span class="op">y</span> = <span class="num">100</span></code></pre>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Function Type Annotations</h3>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">func</span> <span class="op">add</span>(<span class="op">a</span>: <span class="kw">int</span>, <span class="op">b</span>: <span class="kw">int</span>) -> <span class="kw">int</span>
+    <span class="kw">give back</span> <span class="op">a</span> + <span class="op">b</span>
+<span class="kw">end</span>
+
+<span class="kw">func</span> <span class="op">greet</span>(<span class="op">who</span>: <span class="kw">str</span>) -> <span class="kw">str</span>
+    <span class="kw">give back</span> <span class="str">"Hello "</span> + <span class="op">who</span>
+<span class="kw">end</span></code></pre>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Compile-Time Type Errors</h3>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="op">x</span>: <span class="kw">int</span> = <span class="num">42</span>
+<span class="op">x</span> = <span class="str">"hello"</span>    <span class="cm">!! type error: variable 'x' declared as int, got str</span>
+
+<span class="op">add</span>(<span class="str">"hello"</span>, <span class="num">42</span>)  <span class="cm">!! type error: argument 1 of 'add' expects int, got str</span></code></pre>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm border-collapse">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Type</th><th class="text-left py-2 text-gray-400 font-medium">Description</th></tr></thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">int</td><td class="py-2">64-bit integer</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">str</td><td class="py-2">String (heap pointer)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">float</td><td class="py-2">64-bit floating-point</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">bool</td><td class="py-2">Boolean (true/false, stored as int)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">array</td><td class="py-2">Dynamic array</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">dict</td><td class="py-2">Key-value dictionary</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Match / Case -->
+                    <section id="match" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Match / Case</h2>
+                        <p class="text-gray-400 text-sm mb-4">Pattern matching on values. Works with integers, strings, and floats. Use <code class="font-mono text-xs">else</code> for the default branch.</p>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="op">x</span> = <span class="num">3</span>
+<span class="kw">match</span> <span class="op">x</span>
+    <span class="kw">case</span> <span class="num">1</span>
+        <span class="io">show</span> <span class="str">"one"</span>
+    <span class="kw">case</span> <span class="num">2</span>
+        <span class="io">show</span> <span class="str">"two"</span>
+    <span class="kw">case</span> <span class="num">3</span>
+        <span class="io">show</span> <span class="str">"three"</span>
+    <span class="kw">else</span>
+        <span class="io">show</span> <span class="str">"other"</span>
+<span class="kw">end</span>
+
+<span class="cm">!! String matching</span>
+<span class="op">color</span> = <span class="str">"green"</span>
+<span class="kw">match</span> <span class="op">color</span>
+    <span class="kw">case</span> <span class="str">"red"</span>
+        <span class="io">show</span> <span class="str">"Red!"</span>
+    <span class="kw">case</span> <span class="str">"green"</span>
+        <span class="io">show</span> <span class="str">"Green!"</span>
+    <span class="kw">else</span>
+        <span class="io">show</span> <span class="str">"Unknown"</span>
+<span class="kw">end</span></code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Structs & Enums -->
+                    <section id="structs" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Structs & Enums</h2>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Struct</h3>
+                        <p class="text-gray-400 text-sm mb-4">Named data types with typed fields. Access fields with dot notation.</p>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">struct</span> <span class="op">Person</span>
+    <span class="op">name</span>: <span class="kw">str</span>
+    <span class="op">age</span>: <span class="kw">int</span>
+<span class="kw">end</span>
+
+<span class="op">alice</span> = <span class="op">Person</span>(<span class="str">"Alice"</span>, <span class="num">30</span>)
+<span class="io">show</span> <span class="op">alice</span>.<span class="op">name</span>    <span class="cm">!! Alice</span>
+<span class="io">show</span> <span class="op">alice</span>.<span class="op">age</span>     <span class="cm">!! 30</span></code></pre>
+                        </div>
+
+                        <h3 class="text-lg font-semibold text-white mt-6 mb-3">Enum</h3>
+                        <p class="text-gray-400 text-sm mb-4">Named constants starting from 0. Access variants with dot notation.</p>
+                        <div class="code-block rounded-xl border border-white/5 overflow-hidden mb-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">enum</span> <span class="op">Color</span>
+    <span class="op">Red</span>
+    <span class="op">Green</span>
+    <span class="op">Blue</span>
+<span class="kw">end</span>
+
+<span class="io">show</span> <span class="op">Color</span>.<span class="op">Red</span>     <span class="cm">!! 0</span>
+<span class="io">show</span> <span class="op">Color</span>.<span class="op">Green</span>   <span class="cm">!! 1</span>
+<span class="io">show</span> <span class="op">Color</span>.<span class="op">Blue</span>    <span class="cm">!! 2</span>
+
+<span class="cm">!! Use with match</span>
+<span class="op">status</span> = <span class="op">Color</span>.<span class="op">Green</span>
+<span class="kw">match</span> <span class="op">status</span>
+    <span class="kw">case</span> <span class="num">0</span>
+        <span class="io">show</span> <span class="str">"Red"</span>
+    <span class="kw">case</span> <span class="num">1</span>
+        <span class="io">show</span> <span class="str">"Green"</span>
+    <span class="kw">case</span> <span class="num">2</span>
+        <span class="io">show</span> <span class="str">"Blue"</span>
+<span class="kw">end</span></code></pre>
                         </div>
                     </section>
 

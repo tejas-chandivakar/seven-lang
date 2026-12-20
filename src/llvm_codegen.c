@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN
@@ -157,6 +158,29 @@ static VarInfo *create_var(SevenModule *mod, const char *name, int is_string) {
     return v;
 }
 
+#define MAX_ERRORS 20
+
+static void report_error(SevenModule *mod, const char *fmt, ...) {
+    mod->error_count++;
+    mod->has_error = 1;
+    Token *t = lexer_peek(mod->lex);
+    fprintf(stderr, "%s:%d: error: ", mod->lex->filename ? mod->lex->filename : "<input>", t ? t->line : 0);
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fprintf(stderr, "\n");
+}
+
+static void skip_to_next_statement(SevenModule *mod) {
+    while (1) {
+        Token *t = lexer_peek(mod->lex);
+        if (t->type == TOK_EOF || t->type == TOK_NEWLINE) break;
+        if (t->type == TOK_END) break;
+        lexer_next(mod->lex);
+    }
+}
+
 // ---- Helpers ----
 static LLVMValueRef load_var(SevenModule *mod, VarInfo *v) {
     LLVMValueRef raw = LLVMBuildLoad2(mod->builder, LLVMInt64TypeInContext(mod->ctx), v->alloca, v->name);
@@ -211,10 +235,10 @@ static int parse_type_annotation(SevenModule *mod) {
         if (strcmp(t->value, "bool") == 0)  return 0; // bool stored as int
         if (strcmp(t->value, "array") == 0) return 2;
         if (strcmp(t->value, "dict") == 0)  return 3;
+        if (strcmp(t->value, "object") == 0) return 4;
     }
-    fprintf(stderr, "%s:%d: error: unknown type '%s' (expected int, str, float, bool, array, dict)\n",
-            mod->lex->filename, t->line, t->value ? t->value : token_type_name(t->type));
-    mod->has_error = 1;
+    report_error(mod, "unknown type '%s' (expected int, str, float, bool, array, dict, object)",
+            t->value ? t->value : token_type_name(t->type));
     return SEVEN_TYPE_DYNAMIC;
 }
 
@@ -642,7 +666,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             }
             VarInfo *vl = find_var(mod, t->value);
             if (vl) return load_var(mod, vl);
-            fprintf(stderr, "error: undefined variable '%s'\n", t->value);
+            report_error(mod, "undefined variable '%s'", t->value);
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
         }
 
@@ -853,7 +877,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             if (lexer_peek(mod->lex)->type == TOK_DOT) {
                 VarInfo *v = find_var(mod, name);
                 if (!v) {
-                    fprintf(stderr, "error: undefined variable '%s'\n", name);
+                    report_error(mod, "undefined variable '%s'", name);
                     return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
                 }
                 LLVMValueRef obj = val_to_ptr(mod, load_var(mod, v));
@@ -1116,7 +1140,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             if (lexer_peek(mod->lex)->type == TOK_LBRACKET) {
                 VarInfo *v = find_var(mod, name);
                 if (!v) {
-                    fprintf(stderr, "error: undefined variable '%s'\n", name);
+                    report_error(mod, "undefined variable '%s'", name);
                     return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
                 }
                 LLVMValueRef obj = load_var(mod, v);
@@ -1580,7 +1604,7 @@ static void compile_assignment(SevenModule *mod) {
             // name.method(args) — method call as statement
             lexer_next(mod->lex); // skip (
             VarInfo *v = find_var(mod, name);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", name); return; }
+            if (!v) { report_error(mod, "undefined '%s'", name); return; }
             LLVMValueRef obj = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -1619,7 +1643,7 @@ static void compile_assignment(SevenModule *mod) {
         LLVMValueRef val = compile_expr(mod);
 
         VarInfo *v = find_var(mod, name);
-        if (!v) { fprintf(stderr, "error: undefined '%s'\n", name); return; }
+        if (!v) { report_error(mod, "undefined '%s'", name); return; }
         LLVMValueRef obj = val_to_ptr(mod, load_var(mod, v));
         LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
         LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -1706,7 +1730,20 @@ static void compile_assignment(SevenModule *mod) {
 
         int is_ptr = (LLVMGetTypeKind(LLVMTypeOf(val)) == LLVMPointerTypeKind);
         int is_flt = is_float_val(val);
-        int vtype = is_flt ? 5 : (is_ptr ? (rhs_is_obj ? 4 : (rhs_is_dict ? 3 : (rhs_is_array ? 2 : 1))) : 0);
+        // Also check last_expr_type for function-returned objects/arrays/dicts
+        if (!rhs_is_obj && mod->last_expr_type == 4) rhs_is_obj = 1;
+        if (!rhs_is_array && mod->last_expr_type == 2) rhs_is_array = 1;
+        if (!rhs_is_dict && mod->last_expr_type == 3) rhs_is_dict = 1;
+        int vtype;
+        if (is_flt) {
+            vtype = 5;
+        } else if (is_ptr) {
+            vtype = rhs_is_obj ? 4 : (rhs_is_dict ? 3 : (rhs_is_array ? 2 : 1));
+        } else if (rhs_is_obj || mod->last_expr_type == 4) {
+            vtype = 4; // object from function return (i64-wrapped pointer)
+        } else {
+            vtype = 0;
+        }
         VarInfo *v = create_var(mod, name, vtype);
 
         // Gradual typing: set declared_type on first annotation
@@ -1734,7 +1771,7 @@ static void compile_assignment(SevenModule *mod) {
             v->is_string = vtype;
         } else {
             LLVMBuildStore(mod->builder, val, v->alloca);
-            v->is_string = 0;
+            v->is_string = vtype;
         }
     }
 }
@@ -2260,8 +2297,7 @@ static void compile_func_call(SevenModule *mod, const char *name) {
     }
 
     if (!fi) {
-        fprintf(stderr, "error: undefined function '%s'\n", name);
-        mod->has_error = 1;
+        report_error(mod, "undefined function '%s'", name);
         return;
     }
 
@@ -3023,7 +3059,7 @@ static void compile_push(SevenModule *mod) {
     lexer_next(mod->lex); // skip 'push'
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);
-    if (!v) { fprintf(stderr, "error: undefined '%s'\n", arr_tok->value); return; }
+    if (!v) { report_error(mod, "undefined '%s'", arr_tok->value); return; }
     LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
     lexer_expect(mod->lex, TOK_COMMA);
     LLVMValueRef val = compile_expr(mod);
@@ -3040,7 +3076,7 @@ static void compile_pop(SevenModule *mod) {
         lexer_next(mod->lex); // skip 'from' in natural mode
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);
-    if (!v) { fprintf(stderr, "error: undefined '%s'\n", arr_tok->value); return; }
+    if (!v) { report_error(mod, "undefined '%s'", arr_tok->value); return; }
     LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -3055,7 +3091,7 @@ static void compile_nat_add(SevenModule *mod) {
     lexer_expect(mod->lex, TOK_TO);
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);
-    if (!v) { fprintf(stderr, "error: undefined '%s'\n", arr_tok->value); return; }
+    if (!v) { report_error(mod, "undefined '%s'", arr_tok->value); return; }
     LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -3073,7 +3109,7 @@ static void compile_nat_insert(SevenModule *mod) {
     lexer_expect(mod->lex, TOK_IN);
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);
-    if (!v) { fprintf(stderr, "error: undefined '%s'\n", arr_tok->value); return; }
+    if (!v) { report_error(mod, "undefined '%s'", arr_tok->value); return; }
     LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -3087,7 +3123,7 @@ static void compile_nat_remove(SevenModule *mod) {
     lexer_expect(mod->lex, TOK_FROM);
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);
-    if (!v) { fprintf(stderr, "error: undefined '%s'\n", arr_tok->value); return; }
+    if (!v) { report_error(mod, "undefined '%s'", arr_tok->value); return; }
     LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
@@ -3224,8 +3260,10 @@ static void compile_use(SevenModule *mod) {
     predeclare_functions(mod);
 
     skip_newlines(mod);
-    while (lexer_peek(mod->lex)->type != TOK_EOF && !mod->has_error) {
+    while (lexer_peek(mod->lex)->type != TOK_EOF && mod->error_count < MAX_ERRORS) {
+        mod->has_error = 0;
         compile_statement(mod);
+        if (mod->has_error) skip_to_next_statement(mod);
         skip_newlines(mod);
     }
 
@@ -3550,6 +3588,7 @@ static LLVMValueRef compile_new_object(SevenModule *mod, ClassInfo *cls) {
             init->func, args, argc, "init_ret");
     }
 
+    mod->last_expr_type = 4; // object type
     return obj;
 }
 
@@ -3829,6 +3868,16 @@ static void compile_statement(SevenModule *mod) {
         case TOK_RETURN: {
             lexer_next(mod->lex);
             LLVMValueRef val = compile_expr(mod);
+            // Infer return type=4 (object) when returning a class instance
+            if (mod->last_expr_type == 4) {
+                for (int fi = 0; fi < mod->func_count; fi++) {
+                    if (mod->funcs[fi].func == mod->current_func &&
+                        mod->funcs[fi].return_type == SEVEN_TYPE_DYNAMIC) {
+                        mod->funcs[fi].return_type = 4;
+                        break;
+                    }
+                }
+            }
             LLVMBuildRet(mod->builder, val_to_i64(mod, val));
             break;
         }
@@ -3865,7 +3914,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             lexer_expect(mod->lex, TOK_BY);
             LLVMValueRef amt = compile_expr(mod);
             LLVMValueRef cur = load_var(mod, v);
@@ -3879,7 +3928,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             lexer_expect(mod->lex, TOK_BY);
             LLVMValueRef amt = compile_expr(mod);
             LLVMValueRef cur = load_var(mod, v);
@@ -3893,7 +3942,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             lexer_expect(mod->lex, TOK_BY);
             LLVMValueRef amt = compile_expr(mod);
             LLVMValueRef cur = load_var(mod, v);
@@ -3907,7 +3956,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             lexer_expect(mod->lex, TOK_BY);
             LLVMValueRef amt = compile_expr(mod);
             LLVMValueRef cur = load_var(mod, v);
@@ -4053,7 +4102,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_next(mod->lex);
                 Token *vt = lexer_next(mod->lex);
                 VarInfo *v = find_var(mod, vt->value);
-                if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+                if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
                 LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
                 LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
                 LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0), rt_arr_sort, (LLVMValueRef[]){arr}, 1, "");
@@ -4071,7 +4120,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_next(mod->lex);
                 Token *vt = lexer_next(mod->lex);
                 VarInfo *v = find_var(mod, vt->value);
-                if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+                if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
                 LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
                 LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
                 LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0), rt_arr_reverse, (LLVMValueRef[]){arr}, 1, "");
@@ -4083,7 +4132,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0), rt_arr_clear, (LLVMValueRef[]){arr}, 1, "");
@@ -4095,7 +4144,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             LLVMValueRef arr = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){pt}, 1, 0), rt_arr_shuffle, (LLVMValueRef[]){arr}, 1, "");
@@ -4109,7 +4158,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_expect(mod->lex, TOK_INTO);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             lexer_expect(mod->lex, TOK_AT);
             LLVMValueRef key = compile_expr(mod);
             LLVMValueRef dict = val_to_ptr(mod, load_var(mod, v));
@@ -4128,7 +4177,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             LLVMValueRef s = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMValueRef result = LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt}, 1, 0), rt_str_upper, (LLVMValueRef[]){s}, 1, "upr");
@@ -4141,7 +4190,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex);
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             LLVMValueRef s = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMValueRef result = LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, (LLVMTypeRef[]){pt}, 1, 0), rt_str_lower, (LLVMValueRef[]){s}, 1, "lwr");
@@ -4164,7 +4213,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_expect(mod->lex, TOK_IN);
                 Token *vt = lexer_next(mod->lex);
                 VarInfo *v = find_var(mod, vt->value);
-                if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+                if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
                 LLVMValueRef s = val_to_ptr(mod, load_var(mod, v));
                 LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
                 LLVMValueRef old_p = is_ptr_val(old_s) ? old_s : val_to_ptr(mod, old_s);
@@ -4185,7 +4234,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_next(mod->lex);
                 Token *vt = lexer_next(mod->lex);
                 VarInfo *v = find_var(mod, vt->value);
-                if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+                if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
                 lexer_expect(mod->lex, TOK_BY);
                 LLVMValueRef delim = compile_expr(mod);
                 LLVMValueRef s = val_to_ptr(mod, load_var(mod, v));
@@ -4220,6 +4269,11 @@ static void compile_statement(SevenModule *mod) {
                         seven_type_name(ret_fi->return_type),
                         seven_type_name(mod->last_expr_type));
                 mod->has_error = 1;
+            }
+            // Infer return type=4 (object) when returning a class instance
+            if (ret_fi && ret_fi->return_type == SEVEN_TYPE_DYNAMIC &&
+                mod->last_expr_type == 4) {
+                ret_fi->return_type = 4;
             }
             LLVMBuildRet(mod->builder, val_to_i64(mod, val));
             break;
@@ -4368,7 +4422,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_expect(mod->lex, TOK_FROM);
                 Token *at = lexer_next(mod->lex);
                 VarInfo *av = find_var(mod, at->value);
-                if (!av) { fprintf(stderr, "error: undefined '%s'\n", at->value); break; }
+                if (!av) { report_error(mod, "undefined '%s'", at->value); break; }
                 LLVMValueRef arr = val_to_ptr(mod, load_var(mod, av));
                 LLVMValueRef elem = LLVMBuildCall2(mod->builder,
                     LLVMFunctionType(i64, (LLVMTypeRef[]){pt, i64}, 2, 0),
@@ -4385,7 +4439,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_expect(mod->lex, TOK_FROM);
                 Token *at = lexer_next(mod->lex);
                 VarInfo *av = find_var(mod, at->value);
-                if (!av) { fprintf(stderr, "error: undefined '%s'\n", at->value); break; }
+                if (!av) { report_error(mod, "undefined '%s'", at->value); break; }
                 LLVMValueRef arr = val_to_ptr(mod, load_var(mod, av));
                 LLVMValueRef alen = LLVMBuildCall2(mod->builder,
                     LLVMFunctionType(i64, (LLVMTypeRef[]){pt}, 1, 0),
@@ -4406,7 +4460,7 @@ static void compile_statement(SevenModule *mod) {
                 lexer_expect(mod->lex, TOK_FROM);
                 Token *dt = lexer_next(mod->lex);
                 VarInfo *dv = find_var(mod, dt->value);
-                if (!dv) { fprintf(stderr, "error: undefined '%s'\n", dt->value); break; }
+                if (!dv) { report_error(mod, "undefined '%s'", dt->value); break; }
                 LLVMValueRef dict = val_to_ptr(mod, load_var(mod, dv));
                 LLVMValueRef kp = is_ptr_val(key) ? key : val_to_ptr(mod, key);
                 LLVMValueRef val = LLVMBuildCall2(mod->builder,
@@ -4434,7 +4488,7 @@ static void compile_statement(SevenModule *mod) {
             lexer_next(mod->lex); // skip 'trim'
             Token *vt = lexer_next(mod->lex);
             VarInfo *v = find_var(mod, vt->value);
-            if (!v) { fprintf(stderr, "error: undefined '%s'\n", vt->value); break; }
+            if (!v) { report_error(mod, "undefined '%s'", vt->value); break; }
             LLVMValueRef s = val_to_ptr(mod, load_var(mod, v));
             LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
             LLVMValueRef trimmed = LLVMBuildCall2(mod->builder,
@@ -4633,12 +4687,19 @@ int seven_codegen_compile(SevenModule *mod, Lexer *lex) {
 
     // Compile all statements
     skip_newlines(mod);
-    while (lexer_peek(mod->lex)->type != TOK_EOF && !mod->has_error) {
+    while (lexer_peek(mod->lex)->type != TOK_EOF && mod->error_count < MAX_ERRORS) {
+        mod->has_error = 0;
         compile_statement(mod);
+        if (mod->has_error) skip_to_next_statement(mod);
         skip_newlines(mod);
     }
 
-    if (mod->has_error) return 0;
+    if (mod->error_count > 0) {
+        if (mod->error_count >= MAX_ERRORS)
+            fprintf(stderr, "Too many errors, stopping.\n");
+        fprintf(stderr, "%d error(s) found.\n", mod->error_count);
+        return 0;
+    }
 
     // Return 0 from main
     if (!LLVMGetBasicBlockTerminator(LLVMGetInsertBlock(mod->builder))) {

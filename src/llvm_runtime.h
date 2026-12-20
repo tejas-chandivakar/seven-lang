@@ -12,6 +12,9 @@
 // We use a simpler approach: all values are int64_t
 // Strings are heap-allocated, tracked separately
 
+// ---- Arena allocator ----
+void seven_arena_reset(void);
+
 // ---- String functions ----
 char *seven_str_new(const char *s);
 char *seven_str_concat(const char *a, const char *b);

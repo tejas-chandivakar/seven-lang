@@ -155,8 +155,9 @@ typedef struct {
     // Expression type tracking (Phase 2)
     int last_expr_type;  // type of last compiled expression
 
-    // Error flag — set on compile errors to prevent segfaults
+    // Error tracking
     int has_error;
+    int error_count;
 } SevenModule;
 
 // Initialize the codegen module

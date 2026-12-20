@@ -1,0 +1,63 @@
+!! Test: class instance type tracking through function returns
+!! Verifies that class methods still work on objects returned from functions
+
+class Counter
+    set count to 0
+
+    func init(start)
+        this.count = start
+    end
+
+    func inc()
+        this.count = this.count + 1
+    end
+
+    func get()
+        return this.count
+    end
+end
+
+!! Test 1: direct construction — baseline
+c = Counter(10)
+assert(c.get() == 10)
+c.inc()
+assert(c.get() == 11)
+show "test1_pass"
+
+!! Test 2: object returned from function — methods must work
+func make_counter(n)
+    set obj = Counter(n)
+    return obj
+end
+
+c2 = make_counter(20)
+assert(c2.get() == 20)
+c2.inc()
+c2.inc()
+assert(c2.get() == 22)
+show "test2_pass"
+
+!! Test 3: object from function with type annotation
+func get_counter(n) -> object
+    return Counter(n)
+end
+
+c3 = get_counter(50)
+assert(c3.get() == 50)
+c3.inc()
+assert(c3.get() == 51)
+show "test3_pass"
+
+!! Test 4: multiple objects from function calls
+a = make_counter(100)
+b = make_counter(200)
+assert(a.get() == 100)
+assert(b.get() == 200)
+a.inc()
+b.inc()
+b.inc()
+assert(a.get() == 101)
+assert(b.get() == 202)
+show "test4_pass"
+
+show "class_type_tests_passed"

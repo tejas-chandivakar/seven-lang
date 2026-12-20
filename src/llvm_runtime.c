@@ -25,10 +25,64 @@
     #include <sys/stat.h>
 #endif
 
+// ---- Arena allocator ----
+// Bump allocator for strings — avoids per-allocation free overhead.
+// Arrays/dicts still use malloc/realloc since they grow dynamically.
+
+#define ARENA_BLOCK_SIZE (1024 * 1024)  // 1 MB per block
+
+typedef struct ArenaBlock {
+    struct ArenaBlock *next;
+    size_t used;
+    size_t capacity;
+    char data[];
+} ArenaBlock;
+
+static ArenaBlock *arena_head = NULL;
+
+static ArenaBlock *arena_new_block(size_t min_size) {
+    size_t cap = min_size > ARENA_BLOCK_SIZE ? min_size : ARENA_BLOCK_SIZE;
+    ArenaBlock *b = (ArenaBlock *)malloc(sizeof(ArenaBlock) + cap);
+    if (!b) { fprintf(stderr, "Out of memory\n"); exit(1); }
+    b->next = arena_head;
+    b->used = 0;
+    b->capacity = cap;
+    arena_head = b;
+    return b;
+}
+
+static void *arena_alloc(size_t size) {
+    size = (size + 7) & ~7;  // 8-byte align
+    if (!arena_head || arena_head->used + size > arena_head->capacity) {
+        arena_new_block(size);
+    }
+    void *p = arena_head->data + arena_head->used;
+    arena_head->used += size;
+    return p;
+}
+
+static char *arena_strdup(const char *s) {
+    if (!s) return NULL;
+    size_t len = strlen(s) + 1;
+    char *p = (char *)arena_alloc(len);
+    memcpy(p, s, len);
+    return p;
+}
+
+void seven_arena_reset(void) {
+    ArenaBlock *b = arena_head;
+    while (b) {
+        ArenaBlock *next = b->next;
+        free(b);
+        b = next;
+    }
+    arena_head = NULL;
+}
+
 // ---- String functions ----
 
 char *seven_str_new(const char *s) {
-    return strdup(s ? s : "");
+    return arena_strdup(s ? s : "");
 }
 
 char *seven_str_concat(const char *a, const char *b) {
@@ -54,7 +108,7 @@ int64_t seven_str_equal(const char *a, const char *b) {
 char *seven_str_from_int(int64_t n) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%" PRId64, n);
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 char *seven_val_to_str(int64_t val) {
@@ -81,21 +135,21 @@ int64_t seven_str_to_int(const char *s) {
 }
 
 char *seven_str_upper(const char *s) {
-    if (!s) return strdup("");
-    char *r = strdup(s);
+    if (!s) return arena_strdup("");
+    char *r = arena_strdup(s);
     for (int i = 0; r[i]; i++) r[i] = toupper(r[i]);
     return r;
 }
 
 char *seven_str_lower(const char *s) {
-    if (!s) return strdup("");
-    char *r = strdup(s);
+    if (!s) return arena_strdup("");
+    char *r = arena_strdup(s);
     for (int i = 0; r[i]; i++) r[i] = tolower(r[i]);
     return r;
 }
 
 char *seven_str_trim(const char *s) {
-    if (!s) return strdup("");
+    if (!s) return arena_strdup("");
     while (*s && isspace(*s)) s++;
     size_t len = strlen(s);
     while (len > 0 && isspace(s[len - 1])) len--;
@@ -111,9 +165,9 @@ int64_t seven_str_contains(const char *haystack, const char *needle) {
 }
 
 char *seven_str_replace(const char *s, const char *old, const char *new_s) {
-    if (!s || !old || !new_s) return strdup(s ? s : "");
+    if (!s || !old || !new_s) return arena_strdup(s ? s : "");
     size_t slen = strlen(s), olen = strlen(old), nlen = strlen(new_s);
-    if (olen == 0) return strdup(s);
+    if (olen == 0) return arena_strdup(s);
 
     // Count occurrences
     int count = 0;
@@ -137,11 +191,11 @@ char *seven_str_replace(const char *s, const char *old, const char *new_s) {
 }
 
 char *seven_str_substr(const char *s, int64_t start, int64_t len) {
-    if (!s) return strdup("");
+    if (!s) return arena_strdup("");
     int64_t slen = strlen(s);
     if (start < 0) start = slen + start;
     if (start < 0) start = 0;
-    if (start >= slen) return strdup("");
+    if (start >= slen) return arena_strdup("");
     if (len < 0 || start + len > slen) len = slen - start;
     char *r = malloc(len + 1);
     memcpy(r, s + start, len);
@@ -168,7 +222,7 @@ char *seven_str_pad(const char *s, int64_t width, const char *ch) {
     if (!s) s = "";
     if (!ch || !*ch) ch = " ";
     int64_t slen = strlen(s);
-    if (slen >= width) return strdup(s);
+    if (slen >= width) return arena_strdup(s);
     int64_t pad = width - slen;
     char *r = malloc(width + 1);
     for (int64_t i = 0; i < pad; i++) r[i] = ch[0];
@@ -189,10 +243,10 @@ char *seven_chr(int64_t code) {
 }
 
 char *seven_str_char_at(const char *s, int64_t idx) {
-    if (!s) return strdup("");
+    if (!s) return arena_strdup("");
     int64_t len = strlen(s);
     if (idx < 0) idx = len + idx;
-    if (idx < 0 || idx >= len) return strdup("");
+    if (idx < 0 || idx >= len) return arena_strdup("");
     char *r = malloc(2);
     r[0] = s[idx];
     r[1] = '\0';
@@ -234,18 +288,24 @@ int64_t seven_arr_pop(int64_t *arr) {
 }
 
 int64_t seven_arr_get(int64_t *arr, int64_t idx) {
-    if (!arr) return 0;
+    if (!arr) { fprintf(stderr, "Warning: array index on null array\n"); return 0; }
     int64_t count = arr[0];
     if (idx < 0) idx = count + idx;
-    if (idx < 0 || idx >= count) return 0;
+    if (idx < 0 || idx >= count) {
+        fprintf(stderr, "Warning: array index %" PRId64 " out of bounds (length %" PRId64 ")\n", idx, count);
+        return 0;
+    }
     return arr[2 + idx];
 }
 
 void seven_arr_set(int64_t *arr, int64_t idx, int64_t val) {
-    if (!arr) return;
+    if (!arr) { fprintf(stderr, "Warning: array set on null array\n"); return; }
     int64_t count = arr[0];
     if (idx < 0) idx = count + idx;
-    if (idx < 0 || idx >= count) return;
+    if (idx < 0 || idx >= count) {
+        fprintf(stderr, "Warning: array set index %" PRId64 " out of bounds (length %" PRId64 ")\n", idx, count);
+        return;
+    }
     arr[2 + idx] = val;
 }
 
@@ -326,7 +386,7 @@ void seven_arr_reverse(int64_t *arr) {
 }
 
 char *seven_arr_join(int64_t *arr, const char *sep) {
-    if (!arr || arr[0] == 0) return strdup("");
+    if (!arr || arr[0] == 0) return arena_strdup("");
     if (!sep) sep = "";
     size_t seplen = strlen(sep);
     char buf[65536];
@@ -360,7 +420,7 @@ char *seven_arr_join(int64_t *arr, const char *sep) {
         }
     }
     buf[pos] = '\0';
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 int64_t *seven_arr_range(int64_t start, int64_t end, int64_t step) {
@@ -459,7 +519,7 @@ int64_t *seven_dict_set(int64_t *dict, const char *key, int64_t val) {
         for (int64_t i = cap * 2; i < new_cap * 2; i++) dict[2 + i] = 0;
         dict[1] = new_cap;
     }
-    dict[2 + count * 2] = (int64_t)(uintptr_t)strdup(key);
+    dict[2 + count * 2] = (int64_t)(uintptr_t)arena_strdup(key);
     dict[2 + count * 2 + 1] = val;
     dict[0] = count + 1;
     return dict;
@@ -482,7 +542,7 @@ void seven_dict_remove(int64_t *dict, const char *key) {
     int64_t slot = dict_find_slot(dict, key);
     if (slot < 0) return;
     int64_t count = dict[0];
-    free((char *)(uintptr_t)dict[2 + slot * 2]);
+    // key is arena-allocated, no individual free needed
     for (int64_t i = slot; i < count - 1; i++) {
         dict[2 + i * 2] = dict[2 + (i + 1) * 2];
         dict[2 + i * 2 + 1] = dict[2 + (i + 1) * 2 + 1];
@@ -524,7 +584,7 @@ int64_t *seven_dict_merge(int64_t *a, int64_t *b) {
 }
 
 char *seven_dict_to_str(int64_t *dict) {
-    if (!dict || dict[0] == 0) return strdup("{}");
+    if (!dict || dict[0] == 0) return arena_strdup("{}");
     char buf[65536];
     int pos = 0;
     buf[pos++] = '{';
@@ -536,7 +596,7 @@ char *seven_dict_to_str(int64_t *dict) {
     }
     buf[pos++] = '}';
     buf[pos] = '\0';
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 // ---- Math functions ----
@@ -592,11 +652,11 @@ int64_t seven_abs_val(int64_t n) {
 char *seven_hex(int64_t n) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%" PRIx64, n);
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 char *seven_bin(int64_t n) {
-    if (n == 0) return strdup("0");
+    if (n == 0) return arena_strdup("0");
     char buf[65];
     int pos = 64;
     buf[pos] = '\0';
@@ -605,7 +665,7 @@ char *seven_bin(int64_t n) {
         buf[--pos] = '0' + (u & 1);
         u >>= 1;
     }
-    return strdup(&buf[pos]);
+    return arena_strdup(&buf[pos]);
 }
 
 int64_t seven_bool(int64_t val) {
@@ -630,7 +690,7 @@ void seven_file_write(const char *path, const char *data) {
 
 char *seven_file_read(const char *path) {
     FILE *f = fopen(path, "r");
-    if (!f) return strdup("");
+    if (!f) return arena_strdup("");
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -680,21 +740,21 @@ void seven_sleep(int64_t seconds) {
 char *seven_time_format(int64_t epoch, const char *fmt) {
     time_t t = (time_t)epoch;
     struct tm *tm = localtime(&t);
-    if (!tm) return strdup("");
+    if (!tm) return arena_strdup("");
     char buf[256];
     strftime(buf, sizeof(buf), fmt ? fmt : "%Y-%m-%d %H:%M:%S", tm);
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 char *seven_env(const char *name) {
 #ifdef _WIN32
     char buf[4096];
     DWORD len = GetEnvironmentVariableA(name, buf, sizeof(buf));
-    if (len == 0 || len >= sizeof(buf)) return strdup("");
-    return strdup(buf);
+    if (len == 0 || len >= sizeof(buf)) return arena_strdup("");
+    return arena_strdup(buf);
 #else
     const char *val = getenv(name);
-    return strdup(val ? val : "");
+    return arena_strdup(val ? val : "");
 #endif
 }
 
@@ -708,10 +768,10 @@ char *seven_ask(const char *prompt) {
     if (prompt) printf("%s", prompt);
     fflush(stdout);
     char buf[4096];
-    if (!fgets(buf, sizeof(buf), stdin)) return strdup("");
+    if (!fgets(buf, sizeof(buf), stdin)) return arena_strdup("");
     size_t len = strlen(buf);
     if (len > 0 && buf[len - 1] == '\n') buf[len - 1] = '\0';
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 void seven_show_int(int64_t val) {
@@ -763,7 +823,7 @@ char *seven_float_to_str(double d) {
         snprintf(buf, sizeof(buf), "%.1f", d);
     else
         snprintf(buf, sizeof(buf), "%g", d);
-    return strdup(buf);
+    return arena_strdup(buf);
 }
 
 // Float math
@@ -940,20 +1000,21 @@ int64_t seven_str_endswith(const char *s, const char *suffix) {
 int64_t *seven_str_split(const char *s, const char *delim) {
     int64_t *arr = seven_arr_new();
     if (!s || !delim || !*delim) {
-        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(s ? s : ""));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)arena_strdup(s ? s : ""));
         return arr;
     }
-    char *copy = strdup(s);
+    char *copy = malloc(strlen(s) + 1);
+    strcpy(copy, s);
     size_t dlen = strlen(delim);
     char *p = copy;
     while (1) {
         char *found = strstr(p, delim);
         if (!found) {
-            arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+            arr = seven_arr_push(arr, (int64_t)(intptr_t)arena_strdup(p));
             break;
         }
         *found = '\0';
-        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(p));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)arena_strdup(p));
         p = found + dlen;
     }
     free(copy);
@@ -988,7 +1049,7 @@ void seven_set_args(int argc, char **argv) {
 int64_t *seven_args(void) {
     int64_t *arr = seven_arr_new();
     for (int i = 0; i < s_argc; i++)
-        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(s_argv[i]));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)arena_strdup(s_argv[i]));
     return arr;
 }
 
@@ -1002,7 +1063,7 @@ int64_t *seven_lines(const char *path) {
     while (fgets(buf, sizeof(buf), f)) {
         size_t len = strlen(buf);
         if (len > 0 && buf[len - 1] == '\n') buf[len - 1] = '\0';
-        arr = seven_arr_push(arr, (int64_t)(intptr_t)strdup(buf));
+        arr = seven_arr_push(arr, (int64_t)(intptr_t)arena_strdup(buf));
     }
     fclose(f);
     return arr;
@@ -1035,7 +1096,7 @@ static int64_t json_parse_value(const char **pp);
 
 static int64_t json_parse_string(const char **pp) {
     const char *p = *pp;
-    if (*p != '"') return (int64_t)(intptr_t)strdup("");
+    if (*p != '"') return (int64_t)(intptr_t)arena_strdup("");
     p++;
     char buf[4096];
     int i = 0;
@@ -1058,7 +1119,7 @@ static int64_t json_parse_string(const char **pp) {
     buf[i] = '\0';
     if (*p == '"') p++;
     *pp = p;
-    return (int64_t)(intptr_t)strdup(buf);
+    return (int64_t)(intptr_t)arena_strdup(buf);
 }
 
 static int64_t json_parse_number(const char **pp) {

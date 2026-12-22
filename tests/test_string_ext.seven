@@ -1,0 +1,48 @@
+!! Test: Extended String Library
+
+!! --- reverse ---
+let r = str_reverse("hello")
+assert(r == "olleh", "reverse failed")
+
+let r2 = str_reverse("abcde")
+assert(r2 == "edcba", "reverse 2 failed")
+
+!! --- lstrip / rstrip ---
+let ls = lstrip("   hello   ")
+assert(ls == "hello   ", "lstrip failed")
+
+let rs = rstrip("   hello   ")
+assert(rs == "   hello", "rstrip failed")
+
+!! --- center ---
+let ct = center("hi", 10, "*")
+assert(ct == "****hi****", "center failed")
+
+!! --- zfill ---
+let z1 = zfill("42", 5)
+assert(z1 == "00042", "zfill failed")
+
+let z2 = zfill("-42", 6)
+assert(z2 == "-00042", "zfill negative failed")
+
+!! --- is_digit ---
+assert(is_digit("12345") == 1, "is_digit should be 1")
+assert(is_digit("12a45") == 0, "is_digit mixed should be 0")
+
+!! --- is_alpha ---
+assert(is_alpha("hello") == 1, "is_alpha should be 1")
+assert(is_alpha("hello123") == 0, "is_alpha mixed should be 0")
+
+!! --- is_space ---
+assert(is_space("   ") == 1, "is_space should be 1")
+assert(is_space("  x ") == 0, "is_space mixed should be 0")
+
+!! --- title ---
+let tt = title("hello world")
+assert(tt == "Hello World", "title failed")
+
+!! --- capitalize ---
+let cp = capitalize("hello WORLD")
+assert(cp == "Hello world", "capitalize failed")
+
+show "PASS: Extended string library"

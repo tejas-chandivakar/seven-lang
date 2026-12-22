@@ -1288,3 +1288,271 @@ char *seven_json_stringify(int64_t val) {
     json_stringify_val(val, &buf, &len, &cap);
     return buf;
 }
+
+// ============================================================
+// Extended Math Library (P5: trig, log, exp)
+// ============================================================
+#include <math.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+#ifndef M_E
+#define M_E  2.71828182845904523536
+#endif
+
+double seven_fsin(double x)  { return sin(x); }
+double seven_fcos(double x)  { return cos(x); }
+double seven_ftan(double x)  { return tan(x); }
+double seven_fasin(double x) { return asin(x); }
+double seven_facos(double x) { return acos(x); }
+double seven_fatan(double x) { return atan(x); }
+double seven_fatan2(double y, double x) { return atan2(y, x); }
+double seven_flog(double x)   { return log(x); }
+double seven_flog2(double x)  { return log2(x); }
+double seven_flog10(double x) { return log10(x); }
+double seven_fexp(double x)   { return exp(x); }
+double seven_fmod(double a, double b) { return fmod(a, b); }
+double seven_fmin(double a, double b) { return a < b ? a : b; }
+double seven_fmax(double a, double b) { return a > b ? a : b; }
+double seven_pi(void) { return M_PI; }
+double seven_e(void)  { return M_E; }
+double seven_fhypot(double x, double y) { return sqrt(x*x + y*y); }
+double seven_degrees(double rad) { return rad * (180.0 / M_PI); }
+double seven_radians(double deg) { return deg * (M_PI / 180.0); }
+
+// ============================================================
+// Extended String Library (P5)
+// ============================================================
+
+char *seven_str_reverse(const char *s) {
+    if (!s) return arena_strdup("");
+    int len = (int)strlen(s);
+    char *r = arena_alloc(len + 1);
+    for (int i = 0; i < len; i++) r[i] = s[len - 1 - i];
+    r[len] = '\0';
+    return r;
+}
+
+char *seven_str_lstrip(const char *s) {
+    if (!s) return arena_strdup("");
+    while (*s && isspace((unsigned char)*s)) s++;
+    return arena_strdup(s);
+}
+
+char *seven_str_rstrip(const char *s) {
+    if (!s) return arena_strdup("");
+    int len = (int)strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len-1])) len--;
+    char *r = arena_alloc(len + 1);
+    memcpy(r, s, len);
+    r[len] = '\0';
+    return r;
+}
+
+char *seven_str_center(const char *s, int64_t width, const char *fill) {
+    if (!s) return arena_strdup("");
+    int slen = (int)strlen(s);
+    if (slen >= (int)width) return arena_strdup(s);
+    char fc = (fill && fill[0]) ? fill[0] : ' ';
+    int total = (int)width;
+    int left = (total - slen) / 2;
+    int right = total - slen - left;
+    char *r = arena_alloc(total + 1);
+    memset(r, fc, left);
+    memcpy(r + left, s, slen);
+    memset(r + left + slen, fc, right);
+    r[total] = '\0';
+    return r;
+}
+
+char *seven_str_zfill(const char *s, int64_t width) {
+    if (!s) return arena_strdup("");
+    int slen = (int)strlen(s);
+    if (slen >= (int)width) return arena_strdup(s);
+    int total = (int)width;
+    char *r = arena_alloc(total + 1);
+    int offset = 0;
+    if (s[0] == '-' || s[0] == '+') {
+        r[0] = s[0];
+        offset = 1;
+    }
+    int zeros = total - slen;
+    memset(r + offset, '0', zeros);
+    memcpy(r + offset + zeros, s + offset, slen - offset);
+    r[total] = '\0';
+    return r;
+}
+
+int64_t seven_str_is_digit(const char *s) {
+    if (!s || !*s) return 0;
+    for (const char *p = s; *p; p++) {
+        if (!isdigit((unsigned char)*p)) return 0;
+    }
+    return 1;
+}
+
+int64_t seven_str_is_alpha(const char *s) {
+    if (!s || !*s) return 0;
+    for (const char *p = s; *p; p++) {
+        if (!isalpha((unsigned char)*p)) return 0;
+    }
+    return 1;
+}
+
+int64_t seven_str_is_space(const char *s) {
+    if (!s || !*s) return 0;
+    for (const char *p = s; *p; p++) {
+        if (!isspace((unsigned char)*p)) return 0;
+    }
+    return 1;
+}
+
+// ============================================================
+// Extended File/OS Library (P5)
+// ============================================================
+
+int64_t seven_file_size(const char *path) {
+    if (!path) return -1;
+    struct stat st;
+    if (stat(path, &st) != 0) return -1;
+    return (int64_t)st.st_size;
+}
+
+int64_t seven_file_copy(const char *src, const char *dst) {
+    if (!src || !dst) return 0;
+    FILE *fin = fopen(src, "rb");
+    if (!fin) return 0;
+    FILE *fout = fopen(dst, "wb");
+    if (!fout) { fclose(fin); return 0; }
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), fin)) > 0)
+        fwrite(buf, 1, n, fout);
+    fclose(fin);
+    fclose(fout);
+    return 1;
+}
+
+int64_t seven_file_rename(const char *old_path, const char *new_path) {
+    if (!old_path || !new_path) return 0;
+    return rename(old_path, new_path) == 0 ? 1 : 0;
+}
+
+int64_t seven_dir_create(const char *path) {
+    if (!path) return 0;
+#ifdef _WIN32
+    return _mkdir(path) == 0 ? 1 : 0;
+#else
+    return mkdir(path, 0755) == 0 ? 1 : 0;
+#endif
+}
+
+int64_t seven_dir_exists(const char *path) {
+    if (!path) return 0;
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+#ifdef _WIN32
+    return (st.st_mode & _S_IFDIR) ? 1 : 0;
+#else
+    return S_ISDIR(st.st_mode) ? 1 : 0;
+#endif
+}
+
+char *seven_cwd(void) {
+    char buf[1024];
+#ifdef _WIN32
+    if (_getcwd(buf, sizeof(buf)))
+        return arena_strdup(buf);
+#else
+    if (getcwd(buf, sizeof(buf)))
+        return arena_strdup(buf);
+#endif
+    return arena_strdup("");
+}
+
+int64_t seven_pid(void) {
+#ifdef _WIN32
+    return (int64_t)GetCurrentProcessId();
+#else
+    return (int64_t)getpid();
+#endif
+}
+
+char *seven_platform(void) {
+#ifdef _WIN32
+    return arena_strdup("windows");
+#elif defined(__APPLE__)
+    return arena_strdup("macos");
+#elif defined(__linux__)
+    return arena_strdup("linux");
+#else
+    return arena_strdup("unknown");
+#endif
+}
+
+void seven_exit(int64_t code) {
+    exit((int)code);
+}
+
+char *seven_str_title(const char *s) {
+    if (!s) return arena_strdup("");
+    int len = (int)strlen(s);
+    char *r = arena_alloc(len + 1);
+    int next_upper = 1;
+    for (int i = 0; i < len; i++) {
+        if (isspace((unsigned char)s[i]) || s[i] == '_' || s[i] == '-') {
+            r[i] = s[i];
+            next_upper = 1;
+        } else if (next_upper) {
+            r[i] = toupper((unsigned char)s[i]);
+            next_upper = 0;
+        } else {
+            r[i] = tolower((unsigned char)s[i]);
+        }
+    }
+    r[len] = '\0';
+    return r;
+}
+
+char *seven_str_capitalize(const char *s) {
+    if (!s || !*s) return arena_strdup("");
+    int len = (int)strlen(s);
+    char *r = arena_alloc(len + 1);
+    r[0] = toupper((unsigned char)s[0]);
+    for (int i = 1; i < len; i++) r[i] = tolower((unsigned char)s[i]);
+    r[len] = '\0';
+    return r;
+}
+
+int64_t *seven_dir_list(const char *path) {
+    int64_t *arr = seven_arr_new();
+    if (!path) return arr;
+#ifdef _WIN32
+    char pattern[1030];
+    snprintf(pattern, sizeof(pattern), "%s\\*", path);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return arr;
+    do {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
+            continue;
+        char *name = arena_strdup(fd.cFileName);
+        arr = seven_arr_push(arr, (int64_t)(uintptr_t)name);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    #include <dirent.h>
+    DIR *d = opendir(path);
+    if (!d) return arr;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0)
+            continue;
+        char *name = arena_strdup(ent->d_name);
+        arr = seven_arr_push(arr, (int64_t)(uintptr_t)name);
+    }
+    closedir(d);
+#endif
+    return arr;
+}

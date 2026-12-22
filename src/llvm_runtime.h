@@ -164,4 +164,49 @@ int64_t *seven_arr_insert_ret(int64_t *arr, int64_t idx, int64_t val);
 void seven_arr_clear(int64_t *arr);
 void seven_arr_shuffle(int64_t *arr);
 
+// ---- Extended Math (trig, log, exp) ----
+double seven_fsin(double x);
+double seven_fcos(double x);
+double seven_ftan(double x);
+double seven_fasin(double x);
+double seven_facos(double x);
+double seven_fatan(double x);
+double seven_fatan2(double y, double x);
+double seven_flog(double x);
+double seven_flog2(double x);
+double seven_flog10(double x);
+double seven_fexp(double x);
+double seven_fmod(double a, double b);
+double seven_fmin(double a, double b);
+double seven_fmax(double a, double b);
+double seven_pi(void);
+double seven_e(void);
+double seven_fhypot(double x, double y);
+double seven_degrees(double rad);
+double seven_radians(double deg);
+
+// ---- Extended String ----
+char *seven_str_reverse(const char *s);
+char *seven_str_lstrip(const char *s);
+char *seven_str_rstrip(const char *s);
+char *seven_str_center(const char *s, int64_t width, const char *fill);
+char *seven_str_zfill(const char *s, int64_t width);
+int64_t seven_str_is_digit(const char *s);
+int64_t seven_str_is_alpha(const char *s);
+int64_t seven_str_is_space(const char *s);
+char *seven_str_title(const char *s);
+char *seven_str_capitalize(const char *s);
+
+// ---- Extended File/OS ----
+int64_t seven_file_size(const char *path);
+int64_t seven_file_copy(const char *src, const char *dst);
+int64_t seven_file_rename(const char *old_path, const char *new_path);
+int64_t seven_dir_create(const char *path);
+int64_t seven_dir_exists(const char *path);
+char *seven_cwd(void);
+int64_t seven_pid(void);
+char *seven_platform(void);
+void seven_exit(int64_t code);
+int64_t *seven_dir_list(const char *path);
+
 #endif

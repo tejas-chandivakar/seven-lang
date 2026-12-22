@@ -52,6 +52,17 @@ static LLVMValueRef fn_setjmp;
 static LLVMValueRef rt_str_startswith, rt_str_endswith, rt_str_split;
 static LLVMValueRef rt_type, rt_args, rt_lines;
 static LLVMValueRef rt_arr_clear, rt_arr_shuffle;
+// Extended Math (trig, log, exp)
+static LLVMValueRef rt_fsin, rt_fcos, rt_ftan, rt_fasin, rt_facos, rt_fatan, rt_fatan2;
+static LLVMValueRef rt_flog, rt_flog2, rt_flog10, rt_fexp, rt_fmod_fn, rt_fmin_fn, rt_fmax_fn;
+static LLVMValueRef rt_pi, rt_e_const, rt_fhypot, rt_degrees, rt_radians;
+// Extended String
+static LLVMValueRef rt_str_reverse, rt_str_lstrip, rt_str_rstrip, rt_str_center, rt_str_zfill;
+static LLVMValueRef rt_str_is_digit, rt_str_is_alpha, rt_str_is_space, rt_str_title, rt_str_capitalize;
+// Extended File/OS
+static LLVMValueRef rt_file_size, rt_file_copy, rt_file_rename;
+static LLVMValueRef rt_dir_create, rt_dir_exists, rt_dir_list;
+static LLVMValueRef rt_cwd, rt_pid_fn, rt_platform, rt_exit_fn;
 
 // ---- Forward declarations ----
 static void compile_statement(SevenModule *mod);
@@ -390,6 +401,51 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_int_to_float, "seven_int_to_float", f64, 1, i64);
     FN(rt_float_to_int, "seven_float_to_int", i64, 1, f64);
     FN(rt_str_to_float, "seven_str_to_float", f64, 1, i8ptr);
+
+    // Extended Math (trig, log, exp)
+    FN(rt_fsin, "seven_fsin", f64, 1, f64);
+    FN(rt_fcos, "seven_fcos", f64, 1, f64);
+    FN(rt_ftan, "seven_ftan", f64, 1, f64);
+    FN(rt_fasin, "seven_fasin", f64, 1, f64);
+    FN(rt_facos, "seven_facos", f64, 1, f64);
+    FN(rt_fatan, "seven_fatan", f64, 1, f64);
+    FN(rt_fatan2, "seven_fatan2", f64, 2, f64, f64);
+    FN(rt_flog, "seven_flog", f64, 1, f64);
+    FN(rt_flog2, "seven_flog2", f64, 1, f64);
+    FN(rt_flog10, "seven_flog10", f64, 1, f64);
+    FN(rt_fexp, "seven_fexp", f64, 1, f64);
+    FN(rt_fmod_fn, "seven_fmod", f64, 2, f64, f64);
+    FN(rt_fmin_fn, "seven_fmin", f64, 2, f64, f64);
+    FN(rt_fmax_fn, "seven_fmax", f64, 2, f64, f64);
+    FN0(rt_pi, "seven_pi", f64);
+    FN0(rt_e_const, "seven_e", f64);
+    FN(rt_fhypot, "seven_fhypot", f64, 2, f64, f64);
+    FN(rt_degrees, "seven_degrees", f64, 1, f64);
+    FN(rt_radians, "seven_radians", f64, 1, f64);
+
+    // Extended String
+    FN(rt_str_reverse, "seven_str_reverse", i8ptr, 1, i8ptr);
+    FN(rt_str_lstrip, "seven_str_lstrip", i8ptr, 1, i8ptr);
+    FN(rt_str_rstrip, "seven_str_rstrip", i8ptr, 1, i8ptr);
+    FN(rt_str_center, "seven_str_center", i8ptr, 3, i8ptr, i64, i8ptr);
+    FN(rt_str_zfill, "seven_str_zfill", i8ptr, 2, i8ptr, i64);
+    FN(rt_str_is_digit, "seven_str_is_digit", i64, 1, i8ptr);
+    FN(rt_str_is_alpha, "seven_str_is_alpha", i64, 1, i8ptr);
+    FN(rt_str_is_space, "seven_str_is_space", i64, 1, i8ptr);
+    FN(rt_str_title, "seven_str_title", i8ptr, 1, i8ptr);
+    FN(rt_str_capitalize, "seven_str_capitalize", i8ptr, 1, i8ptr);
+
+    // Extended File/OS
+    FN(rt_file_size, "seven_file_size", i64, 1, i8ptr);
+    FN(rt_file_copy, "seven_file_copy", i64, 2, i8ptr, i8ptr);
+    FN(rt_file_rename, "seven_file_rename", i64, 2, i8ptr, i8ptr);
+    FN(rt_dir_create, "seven_dir_create", i64, 1, i8ptr);
+    FN(rt_dir_exists, "seven_dir_exists", i64, 1, i8ptr);
+    FN(rt_dir_list, "seven_dir_list", i8ptr, 1, i8ptr);
+    FN0(rt_cwd, "seven_cwd", i8ptr);
+    FN0(rt_pid_fn, "seven_pid", i64);
+    FN0(rt_platform, "seven_platform", i8ptr);
+    FN(rt_exit_fn, "seven_exit", v, 1, i64);
 
     // Dictionary
     FN0(rt_dict_new, "seven_dict_new", i8ptr);
@@ -1165,7 +1221,7 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
 
             VarInfo *v = find_var(mod, name);
             if (!v) {
-                fprintf(stderr, "error: undefined variable '%s'\n", name);
+                report_error(mod, "undefined variable '%s'", name);
                 return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
             }
             mod->last_expr_type = v->is_string;
@@ -1665,7 +1721,7 @@ static void compile_assignment(SevenModule *mod) {
 
         VarInfo *v = find_var(mod, name);
         if (!v) {
-            fprintf(stderr, "error: undefined variable '%s'\n", name);
+            report_error(mod, "undefined variable '%s'", name);
             return;
         }
         LLVMValueRef obj = val_to_ptr(mod, load_var(mod, v));
@@ -2301,6 +2357,18 @@ static void compile_func_call(SevenModule *mod, const char *name) {
         return;
     }
 
+    // Argument count checking — skip variadic and extern functions
+    if (fi->param_count >= 0 && !fi->is_extern) {
+        int min_args = fi->default_start >= 0 ? fi->default_start : fi->param_count;
+        if (arg_count < min_args) {
+            report_error(mod, "'%s' expects %s%d argument(s), got %d",
+                name, fi->default_start >= 0 ? "at least " : "", min_args, arg_count);
+        } else if (arg_count > fi->param_count) {
+            report_error(mod, "'%s' expects %s%d argument(s), got %d",
+                name, fi->default_start >= 0 ? "at most " : "", fi->param_count, arg_count);
+        }
+    }
+
     // Call-site argument type checking (Phase 2) — skip extern/FFI functions
     if (fi->param_count > 0 && !fi->is_extern) {
         int n = arg_count < fi->param_count ? arg_count : fi->param_count;
@@ -2916,6 +2984,208 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
     if (strcmp(name, "merge") == 0) {
         PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
         return CALL2(rt_dict_merge, pt, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a), is_ptr_val(b) ? b : val_to_ptr(mod, b));
+    }
+
+    // --- Extended Math (trig, log, exp) ---
+    if (strcmp(name, "sin") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_fsin, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "cos") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_fcos, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "tan") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_ftan, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "asin") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_fasin, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "acos") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_facos, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "atan") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_fatan, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "atan2") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL2(rt_fatan2, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
+    }
+    if (strcmp(name, "log") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_flog, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "log2") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_flog2, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "log10") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_flog10, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "exp") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_fexp, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "fmod") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL2(rt_fmod_fn, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
+    }
+    if (strcmp(name, "fmin") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL2(rt_fmin_fn, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
+    }
+    if (strcmp(name, "fmax") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL2(rt_fmax_fn, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
+    }
+    if (strcmp(name, "pi") == 0) {
+        if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+            PARSE_ARGS_START; PARSE_ARGS_END;
+        }
+        mod->last_expr_type = 5;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(f64, NULL, 0, 0), rt_pi, NULL, 0, "pi");
+    }
+    if (strcmp(name, "euler") == 0) {
+        if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+            PARSE_ARGS_START; PARSE_ARGS_END;
+        }
+        mod->last_expr_type = 5;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(f64, NULL, 0, 0), rt_e_const, NULL, 0, "euler");
+    }
+    if (strcmp(name, "hypot") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL2(rt_fhypot, f64, f64, f64, val_to_double(mod, a), val_to_double(mod, b));
+    }
+    if (strcmp(name, "degrees") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_degrees, f64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "radians") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return CALL1(rt_radians, f64, f64, val_to_double(mod, a));
+    }
+
+    // --- Extended String ---
+    if (strcmp(name, "str_reverse") == 0 || strcmp(name, "reverse_str") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_str_reverse, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "lstrip") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_str_lstrip, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "rstrip") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_str_rstrip, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "center") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_COMMA; LLVMValueRef c = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL3(rt_str_center, pt, pt, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a), val_to_i64(mod, b), is_ptr_val(c) ? c : val_to_ptr(mod, c));
+    }
+    if (strcmp(name, "zfill") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL2(rt_str_zfill, pt, pt, i64, is_ptr_val(a) ? a : val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "is_digit") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_str_is_digit, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "is_alpha") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_str_is_alpha, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "is_space") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_str_is_space, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "title") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_str_title, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "capitalize") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_str_capitalize, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+
+    // --- Extended File/OS ---
+    if (strcmp(name, "file_size") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_file_size, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "file_copy") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_file_copy, i64, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a), is_ptr_val(b) ? b : val_to_ptr(mod, b));
+    }
+    if (strcmp(name, "file_rename") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_file_rename, i64, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a), is_ptr_val(b) ? b : val_to_ptr(mod, b));
+    }
+    if (strcmp(name, "dir_create") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_dir_create, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "dir_exists") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_dir_exists, i64, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "dir_list") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 2;
+        return CALL1(rt_dir_list, pt, pt, is_ptr_val(a) ? a : val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "cwd") == 0) {
+        if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+            PARSE_ARGS_START; PARSE_ARGS_END;
+        }
+        mod->last_expr_type = 1;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, NULL, 0, 0), rt_cwd, NULL, 0, "cwd");
+    }
+    if (strcmp(name, "pid") == 0) {
+        if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+            PARSE_ARGS_START; PARSE_ARGS_END;
+        }
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, NULL, 0, 0), rt_pid_fn, NULL, 0, "pid");
+    }
+    if (strcmp(name, "platform") == 0) {
+        if (lexer_peek(mod->lex)->type == TOK_LPAREN) {
+            PARSE_ARGS_START; PARSE_ARGS_END;
+        }
+        mod->last_expr_type = 1;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, NULL, 0, 0), rt_platform, NULL, 0, "platform");
+    }
+    if (strcmp(name, "exit") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(LLVMVoidTypeInContext(mod->ctx), (LLVMTypeRef[]){i64}, 1, 0), rt_exit_fn, (LLVMValueRef[]){val_to_i64(mod, a)}, 1, "");
+        return LLVMConstInt(i64, 0, 0);
     }
 
     #undef PARSE_ARGS_START

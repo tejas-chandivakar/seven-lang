@@ -1,0 +1,54 @@
+!! Test: Extended File/OS Library
+
+!! --- platform ---
+let p = platform()
+assert(p == "windows", "platform should be windows")
+show "platform OK"
+
+!! --- pid ---
+let id = pid()
+assert(id > 0, "pid should be positive")
+show "pid OK"
+
+!! --- cwd ---
+let d = cwd()
+assert(len(d) > 0, "cwd should not be empty")
+show "cwd OK"
+
+!! --- file_size ---
+write "_test_sz.txt", "hello"
+let sz = file_size("_test_sz.txt")
+assert(sz == 5, "file_size should be 5")
+show "file_size OK"
+
+!! --- file_copy ---
+let ok = file_copy("_test_sz.txt", "_test_cp.txt")
+assert(ok == 1, "file_copy should return 1")
+assert(file_exists("_test_cp.txt") == 1, "copy should exist")
+show "file_copy OK"
+
+!! --- file_rename ---
+let rn = file_rename("_test_cp.txt", "_test_rn.txt")
+assert(rn == 1, "file_rename should return 1")
+assert(file_exists("_test_rn.txt") == 1, "renamed should exist")
+show "file_rename OK"
+
+!! --- dir_create / dir_exists ---
+let dc = dir_create("_test_d")
+assert(dir_exists("_test_d") == 1, "dir should exist")
+show "dir_create OK"
+
+!! --- dir_list ---
+write "_test_d/_a.txt", "a"
+write "_test_d/_b.txt", "b"
+let files = dir_list("_test_d")
+assert(len(files) >= 2, "dir_list should have >= 2")
+show "dir_list OK"
+
+!! --- cleanup ---
+delete "_test_sz.txt"
+delete "_test_rn.txt"
+delete "_test_d/_a.txt"
+delete "_test_d/_b.txt"
+
+show "PASS: Extended file/OS library"

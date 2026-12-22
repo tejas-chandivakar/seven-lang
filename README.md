@@ -1,46 +1,53 @@
-# SEVEN Language
+# SEVEN
 
 > **Fast as Assembly. Simple as Python. Powered by LLVM.**
 
 **S**peed · **E**asy · **V**ersatile · **E**fficient · **N**ative
 
-🌐 [Website](https://seven-language.github.io) · 📦 [Download](https://github.com/tejas-chandivakar/seven-lang/releases) · 📖 [Docs](https://seven-language.github.io/docs.html)
-
-Created by **Tejas Chandivakar**
+[Website](https://tejas-chandivakar.github.io/seven-lang/) · [Download](https://github.com/tejas-chandivakar/seven-lang/releases) · [Documentation](https://tejas-chandivakar.github.io/seven-lang/docs.html) · [Playground](https://tejas-chandivakar.github.io/seven-lang/playground.html)
 
 ---
 
 ## What is SEVEN?
 
-SEVEN is a compiled, general-purpose programming language with an LLVM backend. It gives you Python's readability with native machine code performance — no VM, no garbage collector, no runtime overhead.
-
-- Compiles to native x86-64 via LLVM
-- LLVM optimization passes (-O0 to -O3)
-- WebAssembly target support
-- Self-hosted compiler (written in SEVEN itself)
-- 1600x faster than Python on compute benchmarks
-
-## Hello World
+SEVEN is a compiled, general-purpose programming language that compiles to native machine code through LLVM. It combines Python-level readability with C-level performance — no VM, no garbage collector, no runtime overhead.
 
 ```
 !! hello.seven
-show "Hello, SEVEN!"
+show "Hello, World!"
 
-name = ask "Your name: "
-show "Hello, " + name
+name = ask "What is your name? "
+show "Welcome, " + name + "!"
 ```
 
 ```bash
 seven run hello.seven
 ```
 
+### Key Features
+
+| Category | Features |
+|----------|----------|
+| **Compilation** | LLVM backend, native x86-64 binaries, WebAssembly target, LLVM IR output, -O0 to -O3 optimization |
+| **Type System** | Gradual typing — dynamic by default, opt-in static types, compile-time type checking, type inference |
+| **Data Types** | Integers, floats (IEEE 754), strings, arrays, dictionaries, structs, enums |
+| **OOP** | Classes with inheritance, constructors, methods, instance type tracking through returns |
+| **Control Flow** | if/else, while, for, each, match/case with pattern matching, try/catch |
+| **Functions** | First-class functions, default parameters, variadic args, return type annotations, closures |
+| **Modules** | `use` imports, C FFI (`extern`), package manager (SPM) |
+| **Standard Library** | 100+ built-in functions — math, string, array, dict, file I/O, JSON, OS, time |
+| **Dual Syntax** | Hybrid mode (traditional) and Natural mode (English-like) |
+| **Self-hosted** | SEVEN's own compiler is written in SEVEN |
+
+---
+
 ## Install
 
-### Windows (Recommended — Installer)
+### Windows (Installer)
 
-Download and run the installer — includes compiler + LLVM runtime, automatically adds to PATH:
+Download and run — includes the compiler + LLVM runtime, adds to PATH automatically:
 
-📥 **[Download SEVEN v1.0.0 (Windows x64, 19 MB)](https://github.com/tejas-chandivakar/seven-lang/releases/download/v1.0.0/seven-setup-1.0.0-win64.exe)**
+**[Download SEVEN v1.0.0 (Windows x64, 19 MB)](https://github.com/tejas-chandivakar/seven-lang/releases/download/v1.0.0/seven-setup-1.0.0-win64.exe)**
 
 Requires: Windows 10+ (64-bit), [LLVM](https://github.com/llvm/llvm-project/releases) pre-installed.
 
@@ -56,22 +63,206 @@ curl -fsSL https://raw.githubusercontent.com/tejas-chandivakar/seven-lang/main/i
 git clone https://github.com/tejas-chandivakar/seven-lang.git
 cd seven-lang
 
-# Linux
+# Linux / macOS
 make
 
-# Windows
-install-windows.bat
+# Windows (requires Clang + MSVC)
+build.bat
 ```
+
+---
 
 ## Usage
 
 ```bash
-seven run hello.seven              # Compile and run
-seven build hello.seven -o hello   # Build executable
-seven build hello.seven --emit-ir  # View LLVM IR output
+seven run app.seven              # Compile and run
+seven build app.seven -o app     # Build native executable
+seven build app.seven --emit-ir  # Print LLVM IR
+seven build app.seven -O3        # Maximum optimization
 ```
 
-## Speed Comparison
+---
+
+## Language Overview
+
+### Variables and Types
+
+```
+!! Dynamic (inferred)
+x = 42
+name = "SEVEN"
+pi = 3.14159
+
+!! Static (declared)
+let count: int = 0
+let label: string = "hello"
+let ratio: float = 0.75
+```
+
+### Functions
+
+```
+func add(a: int, b: int) -> int
+    give back a + b
+end
+
+func greet(name, greeting = "Hello")
+    show greeting + ", " + name
+end
+
+greet("World")
+greet("SEVEN", "Welcome")
+```
+
+### Classes
+
+```
+class Vector
+    set x to 0
+    set y to 0
+
+    method init(x, y)
+        self.x = x
+        self.y = y
+    end
+
+    method magnitude()
+        give back hypot(float(self.x), float(self.y))
+    end
+end
+
+let v = new Vector(3, 4)
+show v.magnitude()           !! 5.0
+```
+
+### Structs and Enums
+
+```
+struct Point
+    x: int
+    y: int
+end
+
+enum Color
+    Red
+    Green
+    Blue
+end
+```
+
+### Match / Case
+
+```
+match status
+    case 200
+        show "OK"
+    case 404
+        show "Not Found"
+    case 500
+        show "Server Error"
+    default
+        show "Unknown"
+end
+```
+
+### Error Handling
+
+```
+try
+    result = risky_operation()
+catch
+    show "Error: " + error()
+end
+```
+
+### JSON
+
+```
+data = json_parse("{\"name\": \"SEVEN\", \"version\": 1}")
+show json_stringify(data)
+```
+
+### File I/O
+
+```
+write "output.txt", "Hello, file!"
+content = read "output.txt"
+show content
+
+!! Extended
+show file_size("output.txt")
+file_copy("output.txt", "backup.txt")
+files = dir_list(".")
+```
+
+### Natural Mode
+
+SEVEN supports an English-like syntax for readability:
+
+```
+!! natural.seven (run with: seven run natural.seven --mode natural)
+
+create age as 25
+display "Age is: " followed by age
+
+define greet with name
+    display "Hello, " followed by name
+stop
+
+perform greet with "World"
+```
+
+---
+
+## Standard Library
+
+### Math (30+ functions)
+
+`abs` `sqrt` `pow` `min` `max` `clamp` `gcd` `sign` `random` `sum` `avg`
+`sin` `cos` `tan` `asin` `acos` `atan` `atan2`
+`log` `log2` `log10` `exp` `pi` `euler`
+`hypot` `degrees` `radians` `fmod` `fmin` `fmax`
+`floor` `ceil` `round` `float` `int`
+
+### String (25+ functions)
+
+`len` `upper` `lower` `trim` `lstrip` `rstrip`
+`contains` `replace` `substr` `find` `count` `split` `join`
+`startswith` `endswith` `repeat` `pad` `center` `zfill`
+`title` `capitalize` `str_reverse`
+`is_digit` `is_alpha` `is_space`
+`char_at` `ord` `chr`
+
+### Array (20+ functions)
+
+`push` `pop` `insert` `remove` `sort` `reverse` `shuffle`
+`slice` `concat` `unique` `fill` `range` `step`
+`find` `index` `len` `join` `clear`
+
+### Dictionary
+
+`keys` `values` `has` `remove_key` `merge` `len`
+`map_new` `map_set` `map_get` `map_has` `map_keys`
+
+### File / OS
+
+`read` `write` `append` `delete` `exists`
+`file_size` `file_copy` `file_rename`
+`dir_create` `dir_exists` `dir_list`
+`time` `clock` `sleep` `time_format`
+`env` `system` `cwd` `pid` `platform` `exit` `args`
+
+### JSON
+
+`json_parse` `json_stringify`
+
+### Type
+
+`type` `bool` `str` `int` `float` `number` `hex` `bin`
+
+---
+
+## Performance
 
 100 million integer loop iterations:
 
@@ -84,31 +275,60 @@ seven build hello.seven --emit-ir  # View LLVM IR output
 | Perl | 1.75s | 2.8x faster |
 | Python | 5.0s | baseline |
 
-SEVEN uses LLVM backend with optimizations enabled by default.
+SEVEN compiles through LLVM with optimizations enabled by default.
+
+---
+
+## Compiler Architecture
+
+```
+Source (.seven)
+     |
+   Lexer          Token stream
+     |
+   Codegen        Direct token-to-IR (no AST)
+     |
+   LLVM IR        Optimized with -O2
+     |
+   Native         x86-64 / WebAssembly
+```
+
+The compiler is written in C and links against LLVM-C. The runtime library (`llvm_runtime.c`) provides string management, array/dict operations, and all standard library functions. An arena allocator handles string memory with 1 MB bump-alloc blocks.
+
+---
 
 ## Repository Layout
 
 ```
 seven-lang/
-├── src/           Compiler source (NASM bootstrap + LLVM backend)
+├── src/           Compiler: lexer, codegen, runtime (C + LLVM-C)
 ├── self/          Self-hosted compiler (written in SEVEN)
-├── site/          Website (seven-language.github.io)
+├── site/          Website and documentation
+├── tests/         Test suite (96 tests)
+├── examples/      Example programs (17 examples)
 ├── installer/     Windows installer (Inno Setup)
-├── examples/      Example .seven programs
-├── tests/         Test suite (91 tests)
+├── editor/        VS Code syntax highlighting extension
 ├── docs/          Language specification
-├── editor/        VS Code syntax extension
-├── build/         Compiled artifacts
-└── tools/         Build tools
+├── tools/         Build tools and package manager
+└── .github/       CI/CD workflows
 ```
+
+---
 
 ## Documentation
 
-- 🌐 **[Online Docs](https://seven-language.github.io/docs.html)** — Full language reference
-- 📝 **[Syntax Guide](docs/syntax.md)** — Quick reference
-- 📋 **[Language Spec](docs/spec.md)** — Formal specification
-- 🗺️ **[Roadmap](docs/roadmap.md)** — Development plan
+- **[Language Reference](https://tejas-chandivakar.github.io/seven-lang/docs.html)** — Full documentation with examples
+- **[Playground](https://tejas-chandivakar.github.io/seven-lang/playground.html)** — Try SEVEN in the browser
+- **[Examples](https://tejas-chandivakar.github.io/seven-lang/examples.html)** — Annotated example programs
+- **[Syntax Guide](docs/syntax.md)** — Quick reference
+- **[Language Spec](docs/spec.md)** — Formal specification
+
+---
 
 ## License
 
 MIT
+
+---
+
+Created by [Tejas Chandivakar](https://github.com/tejas-chandivakar)

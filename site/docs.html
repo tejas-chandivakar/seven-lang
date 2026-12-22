@@ -149,6 +149,7 @@
                     <a href="#builtin-file" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">File I/O</a>
                     <a href="#builtin-os" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">OS / System</a>
                     <a href="#string-methods" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">String Methods</a>
+                    <a href="#math-functions" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Extended Math</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Backends</p>
                     <a href="#llvm" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">LLVM Backend</a>
@@ -791,7 +792,16 @@
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">exit(code)</td><td class="py-2">Exit program</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">time_format(epoch, fmt)</td><td class="py-2">Format Unix timestamp with strftime pattern</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">json_parse(str)</td><td class="py-2">Parse JSON string into dict/array/value</td></tr>
-                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">json_stringify(val)</td><td class="py-2">Convert value to JSON string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">json_stringify(val)</td><td class="py-2">Convert value to JSON string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">cwd()</td><td class="py-2">Current working directory</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">pid()</td><td class="py-2">Current process ID</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">platform()</td><td class="py-2">OS name: "windows", "linux", "macos"</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">file_size(path)</td><td class="py-2">File size in bytes (-1 if not found)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">file_copy(src, dst)</td><td class="py-2">Copy file, returns 1 on success</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">file_rename(old, new)</td><td class="py-2">Rename/move file, returns 1 on success</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">dir_create(path)</td><td class="py-2">Create directory, returns 1 on success</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">dir_exists(path)</td><td class="py-2">Check if directory exists (1/0)</td></tr>
+                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">dir_list(path)</td><td class="py-2">List directory entries as string array</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -815,7 +825,43 @@
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.endswith(suf)</td><td class="py-2">Suffix test</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.index(sub)</td><td class="py-2">Find substring position</td></tr>
                                     <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.split(sep)</td><td class="py-2">Split into array</td></tr>
-                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">.repeat(n)</td><td class="py-2">Repeat n times</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">.repeat(n)</td><td class="py-2">Repeat n times</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">str_reverse(s)</td><td class="py-2">Reverse string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">lstrip(s)</td><td class="py-2">Strip leading whitespace</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">rstrip(s)</td><td class="py-2">Strip trailing whitespace</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">center(s, width, fill)</td><td class="py-2">Center with fill character</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">zfill(s, width)</td><td class="py-2">Zero-fill numeric string</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">title(s)</td><td class="py-2">Title Case</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">capitalize(s)</td><td class="py-2">Capitalize first letter</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">is_digit(s)</td><td class="py-2">All digits? (1/0)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">is_alpha(s)</td><td class="py-2">All letters? (1/0)</td></tr>
+                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">is_space(s)</td><td class="py-2">All whitespace? (1/0)</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Math Functions -->
+                    <section id="math-functions" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Math Functions</h2>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm border-collapse">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-2 pr-4 text-gray-400 font-medium">Function</th><th class="text-left py-2 text-gray-400 font-medium">Description</th></tr></thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">sin(x) cos(x) tan(x)</td><td class="py-2">Trigonometric functions (radians)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">asin(x) acos(x) atan(x)</td><td class="py-2">Inverse trigonometric functions</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">atan2(y, x)</td><td class="py-2">Two-argument arctangent</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">log(x) log2(x) log10(x)</td><td class="py-2">Logarithms (natural, base-2, base-10)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">exp(x)</td><td class="py-2">Exponential (e^x)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">pi() euler()</td><td class="py-2">Constants: 3.14159... and 2.71828...</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">hypot(x, y)</td><td class="py-2">Hypotenuse: sqrt(x*x + y*y)</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">degrees(rad) radians(deg)</td><td class="py-2">Angle unit conversion</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">fmod(a, b) fmin(a, b) fmax(a, b)</td><td class="py-2">Float modulo, min, max</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">abs(x) sqrt(x) pow(a, b)</td><td class="py-2">Absolute value, square root, power</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">min(a, b) max(a, b)</td><td class="py-2">Integer min/max</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">clamp(x, lo, hi)</td><td class="py-2">Clamp to range</td></tr>
+                                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-xs text-seven-400">gcd(a, b) sign(x)</td><td class="py-2">Greatest common divisor, sign (-1/0/1)</td></tr>
+                                    <tr><td class="py-2 pr-4 font-mono text-xs text-seven-400">random(lo, hi)</td><td class="py-2">Random integer in range</td></tr>
                                 </tbody>
                             </table>
                         </div>

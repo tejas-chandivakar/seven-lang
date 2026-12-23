@@ -150,6 +150,12 @@
                     <a href="#builtin-os" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">OS / System</a>
                     <a href="#string-methods" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">String Methods</a>
                     <a href="#math-functions" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Extended Math</a>
+                    <a href="#builtin-crypto" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Crypto</a>
+                    <a href="#builtin-network" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Network</a>
+                    <a href="#builtin-collections" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Collections</a>
+                    <a href="#builtin-threading" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Threading</a>
+                    <a href="#builtin-process" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Process</a>
+                    <a href="#type-aliases" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Type Aliases</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Backends</p>
                     <a href="#llvm" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">LLVM Backend</a>
@@ -171,7 +177,7 @@
                     <!-- Overview -->
                     <section id="overview" class="doc-section mb-16">
                         <h1 class="text-3xl sm:text-4xl font-bold text-white mb-2">SEVEN Language Documentation</h1>
-                        <p class="text-gray-400 mb-6">Version 1.5 &mdash; Natural Mode &amp; REPL</p>
+                        <p class="text-gray-400 mb-6">Version 1.6 &mdash; Extended Stdlib, Type Aliases</p>
                         <p class="text-gray-300 leading-relaxed mb-4">SEVEN is a compiled, dynamically-typed programming language designed for <strong class="text-white">assembly-level speed with Python-level simplicity</strong>.</p>
                         <ul class="space-y-2 text-gray-400 text-sm">
                             <li>File extensions: <code class="text-seven-400 font-mono">.seven</code> (primary), <code class="text-gray-400 font-mono">.sev</code>, <code class="text-gray-400 font-mono">.sv7</code>, <code class="text-gray-400 font-mono">.s7</code></li>
@@ -867,10 +873,125 @@
                         </div>
                     </section>
 
+                    <!-- Crypto Module -->
+                    <section id="builtin-crypto" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Crypto Module</h2>
+                        <p class="text-gray-300 mb-4">Pure C implementations — zero external dependencies.</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">sha256(str)</td><td class="py-2 px-4">SHA-256 hash → 64-char hex string</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">md5(str)</td><td class="py-2 px-4">MD5 hash → 32-char hex string</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">base64_encode(str)</td><td class="py-2 px-4">Base64 encode</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">base64_decode(str)</td><td class="py-2 px-4">Base64 decode</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">hash(str)</td><td class="py-2 px-4">FNV-1a hash → int64</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="code-block rounded-xl overflow-hidden mt-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">let</span> h = sha256(<span class="str">"hello"</span>)
+<span class="kw">show</span> h    <span class="cmt">!! 2cf24dba5fb0a30e...</span>
+<span class="kw">show</span> base64_encode(<span class="str">"SEVEN"</span>)  <span class="cmt">!! U0VWRU4=</span></code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Network Module -->
+                    <section id="builtin-network" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Network Module</h2>
+                        <p class="text-gray-300 mb-4">HTTP client and URL utilities. Uses WinINet on Windows, curl on Linux.</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">http_get(url)</td><td class="py-2 px-4">HTTP GET → response body string</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">http_post(url, data)</td><td class="py-2 px-4">HTTP POST → response body string</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">url_encode(str)</td><td class="py-2 px-4">RFC-compliant percent encoding</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">url_decode(str)</td><td class="py-2 px-4">Decode percent-encoded string</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Collections Module -->
+                    <section id="builtin-collections" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Collections Module</h2>
+                        <p class="text-gray-300 mb-4">Set data structure backed by dict (O(1) lookup).</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_new()</td><td class="py-2 px-4">Create empty set</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_add(s, val)</td><td class="py-2 px-4">Add element to set</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_has(s, val)</td><td class="py-2 px-4">Check membership</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_remove(s, val)</td><td class="py-2 px-4">Remove element</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_size(s)</td><td class="py-2 px-4">Number of elements</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_to_arr(s)</td><td class="py-2 px-4">Convert to array</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_union(a, b)</td><td class="py-2 px-4">Union of two sets</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_intersect(a, b)</td><td class="py-2 px-4">Intersection</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">set_diff(a, b)</td><td class="py-2 px-4">Set difference (a - b)</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Threading Module -->
+                    <section id="builtin-threading" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Threading Module</h2>
+                        <p class="text-gray-300 mb-4">Mutual exclusion primitives. Windows CRITICAL_SECTION / Linux pthread.</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">mutex_new()</td><td class="py-2 px-4">Create new mutex</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">mutex_lock(m)</td><td class="py-2 px-4">Acquire lock</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">mutex_unlock(m)</td><td class="py-2 px-4">Release lock</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">mutex_free(m)</td><td class="py-2 px-4">Destroy mutex</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Process Module -->
+                    <section id="builtin-process" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Process Module</h2>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">exec_cmd(cmd)</td><td class="py-2 px-4">Execute shell command, capture stdout as string</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="code-block rounded-xl overflow-hidden mt-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">let</span> output = exec_cmd(<span class="str">"dir"</span>)
+<span class="kw">show</span> output</code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Type Aliases -->
+                    <section id="type-aliases" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Type Aliases</h2>
+                        <p class="text-gray-300 mb-4">Create named aliases for built-in types. Aliases resolve in variable declarations, function parameters, and return types.</p>
+                        <div class="code-block rounded-xl overflow-hidden">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">type</span> Age = int
+<span class="kw">type</span> Name = string
+<span class="kw">type</span> Score = float
+<span class="kw">type</span> Marks = Score  <span class="cmt">!! alias chaining</span>
+
+<span class="kw">let</span> a: Age = <span class="num">25</span>
+<span class="kw">let</span> n: Name = <span class="str">"Tejas"</span>
+
+<span class="kw">func</span> greet(name: Name) -> Name
+    <span class="kw">return</span> <span class="str">"Hello, "</span> + name
+<span class="kw">end</span></code></pre>
+                        </div>
+                    </section>
+
                     <!-- LLVM Backend -->
                     <section id="llvm" class="doc-section mb-16">
                         <h2 class="text-2xl font-bold text-white mb-4">LLVM Backend</h2>
-                        <p class="text-gray-300 mb-6">SEVEN v1.5 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
+                        <p class="text-gray-300 mb-6">SEVEN v1.6 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
 
                         <div class="code-block rounded-xl overflow-hidden mb-6">
                             <div class="flex items-center gap-2 px-4 py-2 border-b border-white/5">

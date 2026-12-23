@@ -274,4 +274,21 @@ int64_t seven_arr_every(int64_t *arr, int64_t val);
 int64_t seven_arr_some(int64_t *arr, int64_t val);
 int64_t seven_arr_count(int64_t *arr, int64_t val);
 
+// ---- Optional types (none) ----
+#define SEVEN_NONE_SENTINEL ((int64_t)0x7DEADBEEFCAFE00LL)
+int64_t seven_none(void);
+int64_t seven_is_none(int64_t val);
+int64_t seven_is_some(int64_t val);
+
+// ---- Result type ----
+int64_t seven_ok(int64_t val);
+int64_t seven_err_result(int64_t msg);
+int64_t seven_is_ok(int64_t result);
+int64_t seven_is_err_result(int64_t result);
+int64_t seven_unwrap(int64_t result);
+int64_t seven_unwrap_err(int64_t result);
+
+// ---- Interface checking ----
+int64_t seven_check_interface(const char *iface_name, int64_t obj);
+
 #endif

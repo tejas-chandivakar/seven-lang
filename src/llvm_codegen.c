@@ -86,6 +86,10 @@ static LLVMValueRef rt_factorial, rt_fib, rt_is_prime, rt_lcm, rt_map_val;
 // Array extra
 static LLVMValueRef rt_arr_min, rt_arr_max, rt_arr_zip, rt_arr_flat;
 static LLVMValueRef rt_arr_every, rt_arr_some, rt_arr_count_fn;
+// Optional / Result
+static LLVMValueRef rt_none, rt_is_none, rt_is_some;
+static LLVMValueRef rt_ok, rt_err_result, rt_is_ok, rt_is_err_result;
+static LLVMValueRef rt_unwrap, rt_unwrap_err;
 
 // ---- Forward declarations ----
 static void compile_statement(SevenModule *mod);
@@ -263,16 +267,26 @@ static const char *seven_type_name(int t) {
 static int parse_type_annotation(SevenModule *mod) {
     Token *t = lexer_next(mod->lex);
     if (t->value) {
-        if (strcmp(t->value, "int") == 0)   return 0;
-        if (strcmp(t->value, "str") == 0 || strcmp(t->value, "string") == 0)   return 1;
-        if (strcmp(t->value, "float") == 0) return 5;
-        if (strcmp(t->value, "bool") == 0)  return 0; // bool stored as int
-        if (strcmp(t->value, "array") == 0 || strcmp(t->value, "list") == 0) return 2;
-        if (strcmp(t->value, "dict") == 0 || strcmp(t->value, "map") == 0)  return 3;
-        if (strcmp(t->value, "object") == 0) return 4;
-        // Check type aliases
+        const char *tv = t->value;
+        int is_optional = 0;
+        char base[64] = {0};
+        size_t len = strlen(tv);
+        if (len > 1 && tv[len-1] == '?') {
+            is_optional = 1;
+            strncpy(base, tv, len-1);
+            base[len-1] = '\0';
+            tv = base;
+        }
+        (void)is_optional;
+        if (strcmp(tv, "int") == 0)   return 0;
+        if (strcmp(tv, "str") == 0 || strcmp(tv, "string") == 0)   return 1;
+        if (strcmp(tv, "float") == 0) return 5;
+        if (strcmp(tv, "bool") == 0)  return 0;
+        if (strcmp(tv, "array") == 0 || strcmp(tv, "list") == 0) return 2;
+        if (strcmp(tv, "dict") == 0 || strcmp(tv, "map") == 0)  return 3;
+        if (strcmp(tv, "object") == 0) return 4;
         for (int i = 0; i < mod->type_alias_count; i++) {
-            if (strcmp(mod->type_aliases[i].name, t->value) == 0)
+            if (strcmp(mod->type_aliases[i].name, tv) == 0)
                 return mod->type_aliases[i].type_code;
         }
     }
@@ -539,6 +553,17 @@ static void declare_externals(SevenModule *mod) {
     FN(rt_arr_some, "seven_arr_some", i64, 2, i8ptr, i64);
     FN(rt_arr_count_fn, "seven_arr_count", i64, 2, i8ptr, i64);
 
+    // Optional / Result
+    FN0(rt_none, "seven_none", i64);
+    FN(rt_is_none, "seven_is_none", i64, 1, i64);
+    FN(rt_is_some, "seven_is_some", i64, 1, i64);
+    FN(rt_ok, "seven_ok", i64, 1, i64);
+    FN(rt_err_result, "seven_err_result", i64, 1, i64);
+    FN(rt_is_ok, "seven_is_ok", i64, 1, i64);
+    FN(rt_is_err_result, "seven_is_err_result", i64, 1, i64);
+    FN(rt_unwrap, "seven_unwrap", i64, 1, i64);
+    FN(rt_unwrap_err, "seven_unwrap_err", i64, 1, i64);
+
     // Dictionary
     FN0(rt_dict_new, "seven_dict_new", i8ptr);
     FN(rt_dict_len, "seven_dict_len", i64, 1, i8ptr);
@@ -772,6 +797,14 @@ static LLVMValueRef compile_primary(SevenModule *mod) {
             lexer_next(mod->lex);
             mod->last_expr_type = 0;
             return LLVMConstInt(LLVMInt64TypeInContext(mod->ctx), 0, 0);
+        }
+
+        case TOK_NONE: {
+            lexer_next(mod->lex);
+            mod->last_expr_type = 0;
+            return LLVMBuildCall2(mod->builder,
+                LLVMFunctionType(LLVMInt64TypeInContext(mod->ctx), NULL, 0, 0),
+                rt_none, NULL, 0, "none_val");
         }
 
         case TOK_ABSOLUTE: {
@@ -3501,6 +3534,44 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
         return CALL2(rt_arr_count_fn, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
     }
 
+    // Optional types
+    if (strcmp(name, "is_none") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_none, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "is_some") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_some, i64, i64, val_to_i64(mod, a));
+    }
+
+    // Result type
+    if (strcmp(name, "ok") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL1(rt_ok, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "err_result") == 0 || strcmp(name, "err_val") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL1(rt_err_result, i64, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "is_ok") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_ok, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "is_err") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_err_result, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "unwrap") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_unwrap, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "unwrap_err") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_unwrap_err, i64, i64, val_to_i64(mod, a));
+    }
+
     #undef PARSE_ARGS_START
     #undef PARSE_ARG
     #undef PARSE_COMMA
@@ -5203,7 +5274,41 @@ static void compile_statement(SevenModule *mod) {
         case TOK_VALUES:
         case TOK_LENGTH:
         case TOK_RESULT:
+        case TOK_NONE:
         case TOK_IDENT:   compile_assignment(mod); break;
+
+        case TOK_INTERFACE: {
+            lexer_next(mod->lex); // skip 'interface'
+            Token *name_tok = lexer_next(mod->lex);
+            if (mod->interface_count < MAX_INTERFACES) {
+                InterfaceInfo *ii = &mod->interfaces[mod->interface_count];
+                ii->name = strdup(name_tok->value);
+                ii->method_count = 0;
+                while (lexer_peek(mod->lex)->type != TOK_END &&
+                       lexer_peek(mod->lex)->type != TOK_EOF) {
+                    if (lexer_peek(mod->lex)->type == TOK_NEWLINE) {
+                        lexer_next(mod->lex);
+                        continue;
+                    }
+                    if (lexer_peek(mod->lex)->type == TOK_FUNC) {
+                        lexer_next(mod->lex); // skip 'func'
+                        Token *mt = lexer_next(mod->lex);
+                        if (ii->method_count < MAX_IFACE_METHODS) {
+                            ii->methods[ii->method_count++] = strdup(mt->value);
+                        }
+                        // skip to end of line
+                        while (lexer_peek(mod->lex)->type != TOK_NEWLINE &&
+                               lexer_peek(mod->lex)->type != TOK_EOF)
+                            lexer_next(mod->lex);
+                    } else {
+                        lexer_next(mod->lex);
+                    }
+                }
+                if (lexer_peek(mod->lex)->type == TOK_END) lexer_next(mod->lex);
+                mod->interface_count++;
+            }
+            break;
+        }
         case TOK_EOF:     break;
         default:
             fprintf(stderr, "%s:%d: warning: skipping token %s\n",
@@ -5762,4 +5867,9 @@ void seven_codegen_free(SevenModule *mod) {
         free(mod->funcs[i].name);
     for (int i = 0; i < mod->type_alias_count; i++)
         free(mod->type_aliases[i].name);
+    for (int i = 0; i < mod->interface_count; i++) {
+        free(mod->interfaces[i].name);
+        for (int j = 0; j < mod->interfaces[i].method_count; j++)
+            free(mod->interfaces[i].methods[j]);
+    }
 }

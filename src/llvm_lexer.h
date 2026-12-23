@@ -177,6 +177,8 @@ typedef enum {
     TOK_EXISTS,       // exists (file "x" exists)
     TOK_RANDOM,       // random (random between ... and ...)
     TOK_TYPE_KW,      // type (type of x)
+    TOK_NONE,         // none (optional null value)
+    TOK_INTERFACE,    // interface
 
     TOK_NEWLINE,      // end of statement
     TOK_EOF,          // end of input

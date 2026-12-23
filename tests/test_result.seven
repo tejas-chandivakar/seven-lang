@@ -1,0 +1,32 @@
+!! Test Result type (ok/err)
+
+let success = ok(42)
+assert(is_ok(success), "ok result is ok")
+assert(is_err(success) == 0, "ok result is not err")
+
+let val = unwrap(success)
+assert(val == 42, "unwrap returns value")
+
+let failure = err_result("file not found")
+assert(is_err(failure), "err result is err")
+assert(is_ok(failure) == 0, "err result is not ok")
+
+let msg = unwrap_err(failure)
+assert(msg is "file not found", "unwrap_err returns message")
+
+!! Function that returns Result
+func divide(a, b)
+    if b == 0
+        return err_result("division by zero")
+    end
+    return ok(a / b)
+end
+
+let r1 = divide(10, 2)
+assert(is_ok(r1), "10/2 is ok")
+assert(unwrap(r1) == 5, "10/2 = 5")
+
+let r2 = divide(10, 0)
+assert(is_err(r2), "10/0 is err")
+
+show "All result type tests passed!"

@@ -72,6 +72,7 @@ static const Keyword keywords[] = {
     {"sort", TOK_SORT_KW}, {"reverse", TOK_REVERSE_KW}, {"number", TOK_NUMBER_KW},
     {"duplicates", TOK_DUPLICATES}, {"trim", TOK_TRIM_KW}, {"exists", TOK_EXISTS},
     {"random", TOK_RANDOM}, {"type", TOK_TYPE_KW},
+    {"none", TOK_NONE}, {"interface", TOK_INTERFACE},
     {NULL, 0}
 };
 
@@ -182,6 +183,8 @@ void lexer_tokenize(Lexer *lex) {
         if (isalpha(src[i]) || src[i] == '_') {
             int start = i;
             while (isalnum(src[i]) || src[i] == '_') { i++; col++; }
+            // Include trailing ? for optional type annotations (int?, str?)
+            if (src[i] == '?') { i++; col++; }
             char word[256];
             int len = i - start;
             if (len > 255) len = 255;
@@ -419,6 +422,8 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_EXISTS: return "exists";
         case TOK_RANDOM: return "random";
         case TOK_TYPE_KW: return "type";
+        case TOK_NONE: return "none";
+        case TOK_INTERFACE: return "interface";
         case TOK_NEWLINE: return "newline";
         case TOK_EOF: return "EOF";
         default: return "?";

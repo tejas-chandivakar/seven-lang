@@ -1,0 +1,16 @@
+!! Test interface definitions
+
+interface Printable
+    func to_string()
+    func display()
+end
+
+interface Comparable
+    func compare(other)
+end
+
+!! Interfaces are stored — test that normal code still works after
+let x = 42
+assert(x == 42, "code after interface works")
+
+show "All interface tests passed!"

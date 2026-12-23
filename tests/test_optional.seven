@@ -1,0 +1,36 @@
+!! Test optional types (none)
+
+let x = none
+assert(is_none(x), "none is none")
+assert(is_some(x) == 0, "none is not some")
+
+let y = 42
+assert(is_none(y) == 0, "42 is not none")
+assert(is_some(y), "42 is some")
+
+!! Optional type annotation
+let name: str? = "Tejas"
+assert(is_some(name), "str? with value is some")
+
+let empty: int? = none
+assert(is_none(empty), "int? with none is none")
+
+!! Function that returns optional
+func find_item(arr, target)
+    each arr as item
+        if item == target
+            return item
+        end
+    end
+    return none
+end
+
+let items = [10, 20, 30]
+let found = find_item(items, 20)
+assert(is_some(found), "found item is some")
+assert(found == 20, "found correct value")
+
+let missing = find_item(items, 99)
+assert(is_none(missing), "missing item is none")
+
+show "All optional type tests passed!"

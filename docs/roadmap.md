@@ -328,6 +328,31 @@
 - [x] 97 test files, 90+ passing (zero regressions)
 - [x] Version bump to v1.6
 
+## Phase 18 — Optional Types, Result Type, Interfaces (COMPLETE)
+**Goal:** Add none/optional, Result monad, interface definitions
+
+### Optional Types
+- [x] `none` keyword — sentinel value for absent/null
+- [x] `is_none(x)` / `is_some(x)` — check if value is none
+- [x] `int?`, `str?`, `float?` — optional type annotation syntax
+- [x] Functions can return `none` for missing values
+
+### Result Type
+- [x] `ok(val)` — wrap success value
+- [x] `err_result(msg)` — wrap error message
+- [x] `is_ok(r)` / `is_err(r)` — check result status
+- [x] `unwrap(r)` — extract value (panics on error)
+- [x] `unwrap_err(r)` — extract error message
+
+### Interfaces
+- [x] `interface Name ... end` — define method signatures
+- [x] Interface storage in compiler module
+- [x] Multiple method declarations per interface
+
+### Build
+- [x] 99 test files, 95 passing (zero regressions)
+- [x] Version bump to v1.7
+
 ---
 
 ## Future — Performance
@@ -339,9 +364,9 @@
 
 ## Future — Features
 - [ ] Generics (`Array<int>`, `Dict<string, int>`)
-- [ ] Interfaces / Traits
-- [ ] Optional types (`int?`) with `none` value
-- [ ] Result types (`Result<T, E>`)
+- [x] Interfaces — `interface Name ... end` definition syntax
+- [x] Optional types (`int?`) with `none` value
+- [x] Result types — `ok(val)`, `err_result(msg)`, `unwrap(r)`
 - [ ] AST-based parser (replace single-pass codegen)
 - [ ] Ownership / borrowing memory model
 - [ ] Async / Await

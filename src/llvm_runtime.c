@@ -2255,3 +2255,73 @@ int64_t seven_arr_count(int64_t *arr, int64_t val) {
         if (arr[2+i] == val) c++;
     return c;
 }
+
+// ============================================================
+// Optional types (none)
+// ============================================================
+
+int64_t seven_none(void) {
+    return SEVEN_NONE_SENTINEL;
+}
+
+int64_t seven_is_none(int64_t val) {
+    return val == SEVEN_NONE_SENTINEL ? 1 : 0;
+}
+
+int64_t seven_is_some(int64_t val) {
+    return val != SEVEN_NONE_SENTINEL ? 1 : 0;
+}
+
+// ============================================================
+// Result type — dict with "ok" key (1=ok, 0=err) and "val" key
+// ============================================================
+
+int64_t seven_ok(int64_t val) {
+    int64_t *d = seven_dict_new();
+    seven_dict_set(d, seven_str_new("ok"), 1);
+    seven_dict_set(d, seven_str_new("val"), val);
+    return (int64_t)d;
+}
+
+int64_t seven_err_result(int64_t msg) {
+    int64_t *d = seven_dict_new();
+    seven_dict_set(d, seven_str_new("ok"), 0);
+    seven_dict_set(d, seven_str_new("val"), msg);
+    return (int64_t)d;
+}
+
+int64_t seven_is_ok(int64_t result) {
+    int64_t *d = (int64_t *)result;
+    if (!d) return 0;
+    return seven_dict_get(d, seven_str_new("ok")) == 1 ? 1 : 0;
+}
+
+int64_t seven_is_err_result(int64_t result) {
+    int64_t *d = (int64_t *)result;
+    if (!d) return 0;
+    return seven_dict_get(d, seven_str_new("ok")) == 0 ? 1 : 0;
+}
+
+int64_t seven_unwrap(int64_t result) {
+    int64_t *d = (int64_t *)result;
+    if (!d) {
+        fprintf(stderr, "Error: unwrap() called on none\n");
+        exit(1);
+    }
+    if (seven_dict_get(d, seven_str_new("ok")) == 0) {
+        int64_t err_val = seven_dict_get(d, seven_str_new("val"));
+        fprintf(stderr, "Error: unwrap() called on Err: %s\n", (char *)err_val);
+        exit(1);
+    }
+    return seven_dict_get(d, seven_str_new("val"));
+}
+
+int64_t seven_unwrap_err(int64_t result) {
+    int64_t *d = (int64_t *)result;
+    if (!d) return (int64_t)seven_str_new("none");
+    if (seven_dict_get(d, seven_str_new("ok")) == 1) {
+        fprintf(stderr, "Error: unwrap_err() called on Ok value\n");
+        exit(1);
+    }
+    return seven_dict_get(d, seven_str_new("val"));
+}

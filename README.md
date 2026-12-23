@@ -29,8 +29,8 @@ seven run hello.seven
 | Category | Features |
 |----------|----------|
 | **Compilation** | LLVM backend, native x86-64 binaries, WebAssembly target, LLVM IR output, -O0 to -O3 optimization |
-| **Type System** | Gradual typing — dynamic by default, opt-in static types, compile-time type checking, type inference |
-| **Data Types** | Integers, floats (IEEE 754), strings, arrays, dictionaries, structs, enums |
+| **Type System** | Gradual typing, optional types (`int?`), `none`, Result types (`ok`/`err`), type aliases, interfaces |
+| **Data Types** | Integers, floats (IEEE 754), strings, arrays, dictionaries, structs, enums, sets |
 | **OOP** | Classes with inheritance, constructors, methods, instance type tracking through returns |
 | **Control Flow** | if/else, while, for, each, match/case with pattern matching, try/catch |
 | **Functions** | First-class functions, default parameters, variadic args, return type annotations, closures |
@@ -293,6 +293,41 @@ perform greet with "World"
 type Age = int
 type Name = string
 type Score = float
+```
+
+### Optional Types
+
+`none` `is_none` `is_some`
+
+```
+let x: int? = none
+if is_some(x)
+    show x
+end
+```
+
+### Result Type
+
+`ok` `err_result` `is_ok` `is_err` `unwrap` `unwrap_err`
+
+```
+func divide(a, b)
+    if b == 0
+        return err_result("division by zero")
+    end
+    return ok(a / b)
+end
+let r = divide(10, 2)
+show unwrap(r)      !! 5
+```
+
+### Interfaces
+
+```
+interface Printable
+    func to_string()
+    func display()
+end
 ```
 
 ---

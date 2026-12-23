@@ -156,6 +156,9 @@
                     <a href="#builtin-threading" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Threading</a>
                     <a href="#builtin-process" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Process</a>
                     <a href="#type-aliases" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Type Aliases</a>
+                    <a href="#optional-types" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Optional Types</a>
+                    <a href="#result-type" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Result Type</a>
+                    <a href="#interfaces" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">Interfaces</a>
 
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">Backends</p>
                     <a href="#llvm" class="sidebar-link block py-1.5 pl-3 border-l-2 border-transparent text-gray-400 hover:text-white transition-colors">LLVM Backend</a>
@@ -177,7 +180,7 @@
                     <!-- Overview -->
                     <section id="overview" class="doc-section mb-16">
                         <h1 class="text-3xl sm:text-4xl font-bold text-white mb-2">SEVEN Language Documentation</h1>
-                        <p class="text-gray-400 mb-6">Version 1.6 &mdash; Extended Stdlib, Type Aliases</p>
+                        <p class="text-gray-400 mb-6">Version 1.7 &mdash; Optional Types, Result Type, Interfaces</p>
                         <p class="text-gray-300 leading-relaxed mb-4">SEVEN is a compiled, dynamically-typed programming language designed for <strong class="text-white">assembly-level speed with Python-level simplicity</strong>.</p>
                         <ul class="space-y-2 text-gray-400 text-sm">
                             <li>File extensions: <code class="text-seven-400 font-mono">.seven</code> (primary), <code class="text-gray-400 font-mono">.sev</code>, <code class="text-gray-400 font-mono">.sv7</code>, <code class="text-gray-400 font-mono">.s7</code></li>
@@ -988,10 +991,80 @@
                         </div>
                     </section>
 
+                    <!-- Optional Types -->
+                    <section id="optional-types" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Optional Types</h2>
+                        <p class="text-gray-300 mb-4">Use <code class="text-seven-400">none</code> for absent values. The <code class="text-seven-400">?</code> suffix marks a type as optional.</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">none</td><td class="py-2 px-4">Sentinel value representing absence</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">is_none(x)</td><td class="py-2 px-4">Returns 1 if x is none</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">is_some(x)</td><td class="py-2 px-4">Returns 1 if x is not none</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="code-block rounded-xl overflow-hidden mt-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">let</span> x: int? = none
+<span class="kw">if</span> is_some(x)
+    <span class="kw">show</span> x
+<span class="kw">end</span></code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Result Type -->
+                    <section id="result-type" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Result Type</h2>
+                        <p class="text-gray-300 mb-4">Explicit error handling with <code class="text-seven-400">ok()</code> and <code class="text-seven-400">err_result()</code>.</p>
+                        <div class="bg-white/5 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm text-gray-300">
+                                <thead><tr class="border-b border-white/10"><th class="text-left py-3 px-4 font-semibold text-white">Function</th><th class="text-left py-3 px-4 font-semibold text-white">Description</th></tr></thead>
+                                <tbody class="divide-y divide-white/5">
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">ok(val)</td><td class="py-2 px-4">Wrap a success value</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">err_result(msg)</td><td class="py-2 px-4">Wrap an error message</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">is_ok(r)</td><td class="py-2 px-4">Check if result is Ok</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">is_err(r)</td><td class="py-2 px-4">Check if result is Err</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">unwrap(r)</td><td class="py-2 px-4">Extract value (panics on Err)</td></tr>
+                                    <tr><td class="py-2 px-4 font-mono text-xs text-seven-400">unwrap_err(r)</td><td class="py-2 px-4">Extract error message</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="code-block rounded-xl overflow-hidden mt-4">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">func</span> divide(a, b)
+    <span class="kw">if</span> b == <span class="num">0</span>
+        <span class="kw">return</span> err_result(<span class="str">"division by zero"</span>)
+    <span class="kw">end</span>
+    <span class="kw">return</span> ok(a / b)
+<span class="kw">end</span>
+
+<span class="kw">let</span> r = divide(<span class="num">10</span>, <span class="num">2</span>)
+<span class="kw">if</span> is_ok(r)
+    <span class="kw">show</span> unwrap(r)  <span class="cmt">!! 5</span>
+<span class="kw">end</span></code></pre>
+                        </div>
+                    </section>
+
+                    <!-- Interfaces -->
+                    <section id="interfaces" class="doc-section mb-16">
+                        <h2 class="text-2xl font-bold text-white mb-4">Interfaces</h2>
+                        <p class="text-gray-300 mb-4">Define method contracts that types should implement.</p>
+                        <div class="code-block rounded-xl overflow-hidden">
+                            <pre class="px-5 py-4 text-sm font-mono text-gray-300 overflow-x-auto"><code><span class="kw">interface</span> Printable
+    <span class="kw">func</span> to_string()
+    <span class="kw">func</span> display()
+<span class="kw">end</span>
+
+<span class="kw">interface</span> Comparable
+    <span class="kw">func</span> compare(other)
+<span class="kw">end</span></code></pre>
+                        </div>
+                    </section>
+
                     <!-- LLVM Backend -->
                     <section id="llvm" class="doc-section mb-16">
                         <h2 class="text-2xl font-bold text-white mb-4">LLVM Backend</h2>
-                        <p class="text-gray-300 mb-6">SEVEN v1.6 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
+                        <p class="text-gray-300 mb-6">SEVEN v1.7 includes a high-performance LLVM backend that compiles .seven programs to native machine code. 33x faster than the interpreted mode.</p>
 
                         <div class="code-block rounded-xl overflow-hidden mb-6">
                             <div class="flex items-center gap-2 px-4 py-2 border-b border-white/5">

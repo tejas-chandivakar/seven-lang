@@ -209,4 +209,69 @@ char *seven_platform(void);
 void seven_exit(int64_t code);
 int64_t *seven_dir_list(const char *path);
 
+// ---- Process ----
+char *seven_exec_cmd(const char *cmd);
+
+// ---- Crypto ----
+char *seven_sha256(const char *input);
+char *seven_md5(const char *input);
+char *seven_base64_encode(const char *input);
+char *seven_base64_decode(const char *input);
+int64_t seven_hash(const char *input);
+
+// ---- Collections: Set ----
+int64_t *seven_set_new(void);
+int64_t *seven_set_add(int64_t *set, const char *val);
+int64_t seven_set_has(int64_t *set, const char *val);
+void seven_set_remove(int64_t *set, const char *val);
+int64_t seven_set_size(int64_t *set);
+int64_t *seven_set_to_arr(int64_t *set);
+int64_t *seven_set_union(int64_t *a, int64_t *b);
+int64_t *seven_set_intersect(int64_t *a, int64_t *b);
+int64_t *seven_set_diff(int64_t *a, int64_t *b);
+
+// ---- Network ----
+char *seven_http_get(const char *url);
+char *seven_http_post(const char *url, const char *data);
+char *seven_url_encode(const char *input);
+char *seven_url_decode(const char *input);
+
+// ---- Threading ----
+int64_t seven_thread_run(int64_t func_id, int64_t arg);
+int64_t seven_thread_wait(int64_t thread_id);
+int64_t seven_mutex_new(void);
+void seven_mutex_lock(int64_t mutex_id);
+void seven_mutex_unlock(int64_t mutex_id);
+void seven_mutex_free(int64_t mutex_id);
+
+// ---- Math constants & checks ----
+double seven_inf(void);
+double seven_nan_val(void);
+int64_t seven_is_nan(double x);
+int64_t seven_is_inf(double x);
+
+// ---- Map helpers ----
+int64_t *seven_map_from_arrays(int64_t *keys, int64_t *values);
+
+// ---- String extra ----
+char *seven_str_join_arr(int64_t *arr, const char *sep);
+int64_t seven_str_match(const char *s, const char *pattern);
+char *seven_str_slice(const char *s, int64_t start, int64_t end);
+
+// ---- Math extra ----
+int64_t seven_factorial(int64_t n);
+int64_t seven_fib(int64_t n);
+int64_t seven_is_prime(int64_t n);
+int64_t seven_lcm(int64_t a, int64_t b);
+int64_t seven_map_val(int64_t x, int64_t in_min, int64_t in_max, int64_t out_min, int64_t out_max);
+
+// ---- Array extra ----
+int64_t seven_arr_min(int64_t *arr);
+int64_t seven_arr_max(int64_t *arr);
+int64_t *seven_arr_zip(int64_t *a, int64_t *b);
+int64_t *seven_arr_flat(int64_t *arr);
+int64_t seven_arr_every(int64_t *arr, int64_t val);
+int64_t seven_arr_some(int64_t *arr, int64_t val);
+int64_t seven_arr_count(int64_t *arr, int64_t val);
+
 #endif

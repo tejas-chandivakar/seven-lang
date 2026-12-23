@@ -1,0 +1,30 @@
+!! Test type aliases
+
+type Age = int
+type Name = string
+type Score = float
+type Items = array
+
+!! Use aliases in variable declarations
+let a: Age = 25
+let n: Name = "Tejas"
+let s: Score = 99.5
+let items: Items = [1, 2, 3]
+
+assert(a == 25, "Age alias works")
+assert(n is "Tejas", "Name alias works")
+assert(len(items) == 3, "Items alias works")
+
+!! Alias chain: type alias of alias
+type Marks = Score
+let m: Marks = 85.0
+
+!! Use in functions
+func greet(name: Name) -> Name
+    return "Hello, " + name
+end
+
+let msg = greet("SEVEN")
+assert(msg is "Hello, SEVEN", "type alias in function params")
+
+show "All type alias tests passed!"

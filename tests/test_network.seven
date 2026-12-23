@@ -1,0 +1,17 @@
+!! Test network module: url_encode, url_decode
+
+!! URL encoding
+let encoded = url_encode("hello world!")
+assert(encoded is "hello%20world%21", "url_encode spaces and bang")
+
+let encoded2 = url_encode("a=1&b=2")
+show encoded2
+
+!! URL decoding
+let decoded = url_decode("hello%20world%21")
+assert(decoded is "hello world!", "url_decode round-trip")
+
+let decoded2 = url_decode(url_encode("test@email.com"))
+assert(decoded2 is "test@email.com", "url round-trip email")
+
+show "All network tests passed!"

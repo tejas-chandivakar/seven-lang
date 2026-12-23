@@ -1,0 +1,30 @@
+!! Test collections module: set operations
+
+!! Create a set
+let s = set_new()
+assert(set_size(s) == 0, "new set is empty")
+
+!! Add elements
+s = set_add(s, "apple")
+s = set_add(s, "banana")
+s = set_add(s, "cherry")
+assert(set_size(s) == 3, "set has 3 elements")
+
+!! Check membership
+assert(set_has(s, "apple") == 1, "set has apple")
+assert(set_has(s, "grape") == 0, "set does not have grape")
+
+!! Duplicate add
+s = set_add(s, "apple")
+assert(set_size(s) == 3, "duplicate add doesn't increase size")
+
+!! Remove
+set_remove(s, "banana")
+assert(set_size(s) == 2, "set has 2 after remove")
+assert(set_has(s, "banana") == 0, "banana removed")
+
+!! Convert to array
+let arr = set_to_arr(s)
+assert(len(arr) == 2, "set_to_arr has 2 elements")
+
+show "All collections tests passed!"

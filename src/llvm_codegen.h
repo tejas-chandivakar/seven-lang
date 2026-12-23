@@ -81,6 +81,12 @@ typedef struct {
 
 #define MAX_STRUCTS 64
 #define MAX_ENUMS 64
+#define MAX_TYPE_ALIASES 64
+
+typedef struct {
+    char *name;
+    int type_code;  // 0=int, 1=str, 2=array, 3=dict, 5=float
+} TypeAlias;
 
 typedef struct {
     // LLVM core
@@ -143,6 +149,10 @@ typedef struct {
     // Enums (Phase 3)
     EnumInfo enums[MAX_ENUMS];
     int enum_count;
+
+    // Type aliases
+    TypeAlias type_aliases[MAX_TYPE_ALIASES];
+    int type_alias_count;
 
     // Loop stack for break/continue
     LLVMBasicBlockRef loop_break[64];

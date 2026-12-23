@@ -63,6 +63,29 @@ static LLVMValueRef rt_str_is_digit, rt_str_is_alpha, rt_str_is_space, rt_str_ti
 static LLVMValueRef rt_file_size, rt_file_copy, rt_file_rename;
 static LLVMValueRef rt_dir_create, rt_dir_exists, rt_dir_list;
 static LLVMValueRef rt_cwd, rt_pid_fn, rt_platform, rt_exit_fn;
+// Process
+static LLVMValueRef rt_exec_cmd;
+// Crypto
+static LLVMValueRef rt_sha256, rt_md5, rt_base64_encode, rt_base64_decode, rt_hash_fn;
+// Collections: Set
+static LLVMValueRef rt_set_new, rt_set_add, rt_set_has, rt_set_remove_fn, rt_set_size;
+static LLVMValueRef rt_set_to_arr, rt_set_union, rt_set_intersect, rt_set_diff;
+// Network
+static LLVMValueRef rt_http_get, rt_http_post, rt_url_encode, rt_url_decode;
+// Threading
+static LLVMValueRef rt_thread_run, rt_thread_wait;
+static LLVMValueRef rt_mutex_new, rt_mutex_lock, rt_mutex_unlock, rt_mutex_free;
+// Math constants & checks
+static LLVMValueRef rt_inf, rt_nan_val, rt_is_nan, rt_is_inf;
+// Map helpers
+static LLVMValueRef rt_map_from_arrays;
+// String extra
+static LLVMValueRef rt_str_match, rt_str_slice_fn;
+// Math extra
+static LLVMValueRef rt_factorial, rt_fib, rt_is_prime, rt_lcm, rt_map_val;
+// Array extra
+static LLVMValueRef rt_arr_min, rt_arr_max, rt_arr_zip, rt_arr_flat;
+static LLVMValueRef rt_arr_every, rt_arr_some, rt_arr_count_fn;
 
 // ---- Forward declarations ----
 static void compile_statement(SevenModule *mod);
@@ -241,12 +264,17 @@ static int parse_type_annotation(SevenModule *mod) {
     Token *t = lexer_next(mod->lex);
     if (t->value) {
         if (strcmp(t->value, "int") == 0)   return 0;
-        if (strcmp(t->value, "str") == 0)   return 1;
+        if (strcmp(t->value, "str") == 0 || strcmp(t->value, "string") == 0)   return 1;
         if (strcmp(t->value, "float") == 0) return 5;
         if (strcmp(t->value, "bool") == 0)  return 0; // bool stored as int
-        if (strcmp(t->value, "array") == 0) return 2;
-        if (strcmp(t->value, "dict") == 0)  return 3;
+        if (strcmp(t->value, "array") == 0 || strcmp(t->value, "list") == 0) return 2;
+        if (strcmp(t->value, "dict") == 0 || strcmp(t->value, "map") == 0)  return 3;
         if (strcmp(t->value, "object") == 0) return 4;
+        // Check type aliases
+        for (int i = 0; i < mod->type_alias_count; i++) {
+            if (strcmp(mod->type_aliases[i].name, t->value) == 0)
+                return mod->type_aliases[i].type_code;
+        }
     }
     report_error(mod, "unknown type '%s' (expected int, str, float, bool, array, dict, object)",
             t->value ? t->value : token_type_name(t->type));
@@ -446,6 +474,70 @@ static void declare_externals(SevenModule *mod) {
     FN0(rt_pid_fn, "seven_pid", i64);
     FN0(rt_platform, "seven_platform", i8ptr);
     FN(rt_exit_fn, "seven_exit", v, 1, i64);
+
+    // Process
+    FN(rt_exec_cmd, "seven_exec_cmd", i8ptr, 1, i8ptr);
+
+    // Crypto
+    FN(rt_sha256, "seven_sha256", i8ptr, 1, i8ptr);
+    FN(rt_md5, "seven_md5", i8ptr, 1, i8ptr);
+    FN(rt_base64_encode, "seven_base64_encode", i8ptr, 1, i8ptr);
+    FN(rt_base64_decode, "seven_base64_decode", i8ptr, 1, i8ptr);
+    FN(rt_hash_fn, "seven_hash", i64, 1, i8ptr);
+
+    // Collections: Set
+    FN0(rt_set_new, "seven_set_new", i8ptr);
+    FN(rt_set_add, "seven_set_add", i8ptr, 2, i8ptr, i8ptr);
+    FN(rt_set_has, "seven_set_has", i64, 2, i8ptr, i8ptr);
+    FN(rt_set_remove_fn, "seven_set_remove", v, 2, i8ptr, i8ptr);
+    FN(rt_set_size, "seven_set_size", i64, 1, i8ptr);
+    FN(rt_set_to_arr, "seven_set_to_arr", i8ptr, 1, i8ptr);
+    FN(rt_set_union, "seven_set_union", i8ptr, 2, i8ptr, i8ptr);
+    FN(rt_set_intersect, "seven_set_intersect", i8ptr, 2, i8ptr, i8ptr);
+    FN(rt_set_diff, "seven_set_diff", i8ptr, 2, i8ptr, i8ptr);
+
+    // Network
+    FN(rt_http_get, "seven_http_get", i8ptr, 1, i8ptr);
+    FN(rt_http_post, "seven_http_post", i8ptr, 2, i8ptr, i8ptr);
+    FN(rt_url_encode, "seven_url_encode", i8ptr, 1, i8ptr);
+    FN(rt_url_decode, "seven_url_decode", i8ptr, 1, i8ptr);
+
+    // Threading
+    FN(rt_thread_run, "seven_thread_run", i64, 2, i64, i64);
+    FN(rt_thread_wait, "seven_thread_wait", i64, 1, i64);
+    FN0(rt_mutex_new, "seven_mutex_new", i64);
+    FN(rt_mutex_lock, "seven_mutex_lock", v, 1, i64);
+    FN(rt_mutex_unlock, "seven_mutex_unlock", v, 1, i64);
+    FN(rt_mutex_free, "seven_mutex_free", v, 1, i64);
+
+    // Math constants & checks
+    FN0(rt_inf, "seven_inf", f64);
+    FN0(rt_nan_val, "seven_nan_val", f64);
+    FN(rt_is_nan, "seven_is_nan", i64, 1, f64);
+    FN(rt_is_inf, "seven_is_inf", i64, 1, f64);
+
+    // Map helpers
+    FN(rt_map_from_arrays, "seven_map_from_arrays", i8ptr, 2, i8ptr, i8ptr);
+
+    // String extra
+    FN(rt_str_match, "seven_str_match", i64, 2, i8ptr, i8ptr);
+    FN(rt_str_slice_fn, "seven_str_slice", i8ptr, 3, i8ptr, i64, i64);
+
+    // Math extra
+    FN(rt_factorial, "seven_factorial", i64, 1, i64);
+    FN(rt_fib, "seven_fib", i64, 1, i64);
+    FN(rt_is_prime, "seven_is_prime", i64, 1, i64);
+    FN(rt_lcm, "seven_lcm", i64, 2, i64, i64);
+    FN(rt_map_val, "seven_map_val", i64, 5, i64, i64, i64, i64, i64);
+
+    // Array extra
+    FN(rt_arr_min, "seven_arr_min", i64, 1, i8ptr);
+    FN(rt_arr_max, "seven_arr_max", i64, 1, i8ptr);
+    FN(rt_arr_zip, "seven_arr_zip", i8ptr, 2, i8ptr, i8ptr);
+    FN(rt_arr_flat, "seven_arr_flat", i8ptr, 1, i8ptr);
+    FN(rt_arr_every, "seven_arr_every", i64, 2, i8ptr, i64);
+    FN(rt_arr_some, "seven_arr_some", i64, 2, i8ptr, i64);
+    FN(rt_arr_count_fn, "seven_arr_count", i64, 2, i8ptr, i64);
 
     // Dictionary
     FN0(rt_dict_new, "seven_dict_new", i8ptr);
@@ -3188,6 +3280,227 @@ static LLVMValueRef compile_builtin_call(SevenModule *mod, const char *name) {
         return LLVMConstInt(i64, 0, 0);
     }
 
+    // --- Process ---
+    if (strcmp(name, "exec_cmd") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_exec_cmd, pt, pt, STR(a));
+    }
+
+    // --- Crypto ---
+    if (strcmp(name, "sha256") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_sha256, pt, pt, STR(a));
+    }
+    if (strcmp(name, "md5") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_md5, pt, pt, STR(a));
+    }
+    if (strcmp(name, "base64_encode") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_base64_encode, pt, pt, STR(a));
+    }
+    if (strcmp(name, "base64_decode") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_base64_decode, pt, pt, STR(a));
+    }
+    if (strcmp(name, "hash") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_hash_fn, i64, pt, STR(a));
+    }
+
+    // --- Collections: Set ---
+    if (strcmp(name, "set_new") == 0) {
+        PARSE_ARGS_START; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(pt, NULL, 0, 0), rt_set_new, NULL, 0, "set");
+    }
+    if (strcmp(name, "set_add") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL2(rt_set_add, pt, pt, pt, val_to_ptr(mod, a), STR(b));
+    }
+    if (strcmp(name, "set_has") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_set_has, i64, pt, pt, val_to_ptr(mod, a), STR(b));
+    }
+    if (strcmp(name, "set_remove") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){pt, pt}, 2, 0), rt_set_remove_fn, (LLVMValueRef[]){val_to_ptr(mod, a), STR(b)}, 2, "");
+        return LLVMConstInt(i64, 0, 0);
+    }
+    if (strcmp(name, "set_size") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_set_size, i64, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "set_to_arr") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 2;
+        return CALL1(rt_set_to_arr, pt, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "set_union") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL2(rt_set_union, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+    if (strcmp(name, "set_intersect") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL2(rt_set_intersect, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+    if (strcmp(name, "set_diff") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL2(rt_set_diff, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+
+    // --- Network ---
+    if (strcmp(name, "http_get") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_http_get, pt, pt, STR(a));
+    }
+    if (strcmp(name, "http_post") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL2(rt_http_post, pt, pt, pt, STR(a), STR(b));
+    }
+    if (strcmp(name, "url_encode") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_url_encode, pt, pt, STR(a));
+    }
+    if (strcmp(name, "url_decode") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL1(rt_url_decode, pt, pt, STR(a));
+    }
+
+    // --- Threading ---
+    if (strcmp(name, "mutex_new") == 0) {
+        PARSE_ARGS_START; PARSE_ARGS_END;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, NULL, 0, 0), rt_mutex_new, NULL, 0, "mtx");
+    }
+    if (strcmp(name, "mutex_lock") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){i64}, 1, 0), rt_mutex_lock, (LLVMValueRef[]){val_to_i64(mod, a)}, 1, "");
+        return LLVMConstInt(i64, 0, 0);
+    }
+    if (strcmp(name, "mutex_unlock") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){i64}, 1, 0), rt_mutex_unlock, (LLVMValueRef[]){val_to_i64(mod, a)}, 1, "");
+        return LLVMConstInt(i64, 0, 0);
+    }
+    if (strcmp(name, "mutex_free") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        LLVMBuildCall2(mod->builder, LLVMFunctionType(vt, (LLVMTypeRef[]){i64}, 1, 0), rt_mutex_free, (LLVMValueRef[]){val_to_i64(mod, a)}, 1, "");
+        return LLVMConstInt(i64, 0, 0);
+    }
+
+    // --- Math constants & checks ---
+    if (strcmp(name, "inf") == 0) {
+        PARSE_ARGS_START; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(f64, NULL, 0, 0), rt_inf, NULL, 0, "inf");
+    }
+    if (strcmp(name, "nan") == 0) {
+        PARSE_ARGS_START; PARSE_ARGS_END;
+        mod->last_expr_type = 5;
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(f64, NULL, 0, 0), rt_nan_val, NULL, 0, "nan");
+    }
+    if (strcmp(name, "is_nan") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_nan, i64, f64, val_to_double(mod, a));
+    }
+    if (strcmp(name, "is_inf") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_inf, i64, f64, val_to_double(mod, a));
+    }
+
+    // --- Map helpers ---
+    if (strcmp(name, "map_from") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 3;
+        return CALL2(rt_map_from_arrays, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+
+    // --- String extra ---
+    if (strcmp(name, "str_match") == 0 || strcmp(name, "matches") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_str_match, i64, pt, pt, STR(a), STR(b));
+    }
+    if (strcmp(name, "str_slice") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_COMMA; LLVMValueRef c = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 1;
+        return CALL3(rt_str_slice_fn, pt, pt, i64, i64, STR(a), val_to_i64(mod, b), val_to_i64(mod, c));
+    }
+
+    // --- Math extra ---
+    if (strcmp(name, "factorial") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_factorial, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "fib") == 0 || strcmp(name, "fibonacci") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_fib, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "is_prime") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_is_prime, i64, i64, val_to_i64(mod, a));
+    }
+    if (strcmp(name, "lcm") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_lcm, i64, i64, i64, val_to_i64(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "map_val") == 0) {
+        PARSE_ARGS_START;
+        LLVMValueRef a = PARSE_ARG; PARSE_COMMA;
+        LLVMValueRef b = PARSE_ARG; PARSE_COMMA;
+        LLVMValueRef c = PARSE_ARG; PARSE_COMMA;
+        LLVMValueRef d = PARSE_ARG; PARSE_COMMA;
+        LLVMValueRef e = PARSE_ARG;
+        PARSE_ARGS_END;
+        LLVMTypeRef args5[] = {i64, i64, i64, i64, i64};
+        LLVMValueRef vals5[] = {val_to_i64(mod,a), val_to_i64(mod,b), val_to_i64(mod,c), val_to_i64(mod,d), val_to_i64(mod,e)};
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, args5, 5, 0), rt_map_val, vals5, 5, "mv");
+    }
+
+    // --- Array extra ---
+    if (strcmp(name, "arr_min") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_arr_min, i64, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "arr_max") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        return CALL1(rt_arr_max, i64, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "zip") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 2;
+        return CALL2(rt_arr_zip, pt, pt, pt, val_to_ptr(mod, a), val_to_ptr(mod, b));
+    }
+    if (strcmp(name, "flat") == 0 || strcmp(name, "flatten") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_ARGS_END;
+        mod->last_expr_type = 2;
+        return CALL1(rt_arr_flat, pt, pt, val_to_ptr(mod, a));
+    }
+    if (strcmp(name, "every") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_every, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "some") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_some, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+    if (strcmp(name, "arr_count") == 0) {
+        PARSE_ARGS_START; LLVMValueRef a = PARSE_ARG; PARSE_COMMA; LLVMValueRef b = PARSE_ARG; PARSE_ARGS_END;
+        return CALL2(rt_arr_count_fn, i64, pt, i64, val_to_ptr(mod, a), val_to_i64(mod, b));
+    }
+
     #undef PARSE_ARGS_START
     #undef PARSE_ARG
     #undef PARSE_COMMA
@@ -4828,9 +5141,43 @@ static void compile_statement(SevenModule *mod) {
         // #63: x remainder 2 (handled as infix in compile_comparison)
         // already added via compile_comparison
 
+        // Type alias: type Name = BaseType
+        case TOK_TYPE_KW: {
+            if (mod->lex->pos + 2 < mod->lex->count &&
+                mod->lex->tokens[mod->lex->pos + 1].type == TOK_IDENT &&
+                mod->lex->tokens[mod->lex->pos + 2].type == TOK_ASSIGN) {
+                lexer_next(mod->lex); // skip 'type'
+                Token *name_tok = lexer_next(mod->lex); // get alias name
+                lexer_next(mod->lex); // skip '='
+                Token *base_tok = lexer_next(mod->lex); // get base type
+                int code = -1;
+                if (strcmp(base_tok->value, "int") == 0 || strcmp(base_tok->value, "integer") == 0) code = 0;
+                else if (strcmp(base_tok->value, "str") == 0 || strcmp(base_tok->value, "string") == 0) code = 1;
+                else if (strcmp(base_tok->value, "array") == 0 || strcmp(base_tok->value, "list") == 0) code = 2;
+                else if (strcmp(base_tok->value, "dict") == 0 || strcmp(base_tok->value, "map") == 0) code = 3;
+                else if (strcmp(base_tok->value, "object") == 0) code = 4;
+                else if (strcmp(base_tok->value, "float") == 0 || strcmp(base_tok->value, "number") == 0) code = 5;
+                else {
+                    for (int i = 0; i < mod->type_alias_count; i++) {
+                        if (strcmp(mod->type_aliases[i].name, base_tok->value) == 0) {
+                            code = mod->type_aliases[i].type_code;
+                            break;
+                        }
+                    }
+                }
+                if (code >= 0 && mod->type_alias_count < MAX_TYPE_ALIASES) {
+                    mod->type_aliases[mod->type_alias_count].name = strdup(name_tok->value);
+                    mod->type_aliases[mod->type_alias_count].type_code = code;
+                    mod->type_alias_count++;
+                }
+                break;
+            }
+            compile_assignment(mod);
+            break;
+        }
+
         // Keyword tokens that can be builtin function calls or used as variable names
         case TOK_RANDOM:
-        case TOK_TYPE_KW:
         case TOK_EXISTS:
         case TOK_CONTAINS_KW:
         case TOK_HAS:
@@ -5357,6 +5704,7 @@ int seven_codegen_emit(SevenModule *mod, const char *output, int run_after) {
             off += snprintf(cmd + off, sizeof(cmd) - off, " -L\"%s\"", ucrt_lib);
         if (um_lib[0])
             off += snprintf(cmd + off, sizeof(cmd) - off, " -L\"%s\"", um_lib);
+        off += snprintf(cmd + off, sizeof(cmd) - off, " -lwininet");
         snprintf(cmd + off, sizeof(cmd) - off, " 2>&1");
     }
 #else
@@ -5412,4 +5760,6 @@ void seven_codegen_free(SevenModule *mod) {
         free(mod->vars[i].name);
     for (int i = 0; i < mod->func_count; i++)
         free(mod->funcs[i].name);
+    for (int i = 0; i < mod->type_alias_count; i++)
+        free(mod->type_aliases[i].name);
 }

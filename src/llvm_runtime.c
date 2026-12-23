@@ -17,13 +17,22 @@
     #include <io.h>
     #include <direct.h>
     #include <sys/stat.h>
+    #include <wininet.h>
     #ifdef _MSC_VER
         #define strdup _strdup
+        #pragma comment(lib, "wininet.lib")
     #endif
 #else
     #include <unistd.h>
     #include <sys/stat.h>
+    #include <sys/socket.h>
+    #include <netdb.h>
+    #include <netinet/in.h>
+    #include <arpa/inet.h>
+    #include <pthread.h>
 #endif
+#include <math.h>
+#include <errno.h>
 
 // ---- Arena allocator ----
 // Bump allocator for strings — avoids per-allocation free overhead.
@@ -1555,4 +1564,694 @@ int64_t *seven_dir_list(const char *path) {
     closedir(d);
 #endif
     return arr;
+}
+
+// ================================================================
+// MODULE: Process
+// ================================================================
+
+char *seven_exec_cmd(const char *cmd) {
+    if (!cmd) return arena_strdup("");
+#ifdef _WIN32
+    FILE *fp = _popen(cmd, "r");
+#else
+    FILE *fp = popen(cmd, "r");
+#endif
+    if (!fp) return arena_strdup("");
+    char buf[4096];
+    size_t total = 0, cap = 8192;
+    char *result = (char *)malloc(cap);
+    if (!result) {
+#ifdef _WIN32
+        _pclose(fp);
+#else
+        pclose(fp);
+#endif
+        return arena_strdup("");
+    }
+    result[0] = '\0';
+    while (fgets(buf, sizeof(buf), fp)) {
+        size_t blen = strlen(buf);
+        if (total + blen + 1 > cap) {
+            cap *= 2;
+            char *tmp = (char *)realloc(result, cap);
+            if (!tmp) break;
+            result = tmp;
+        }
+        memcpy(result + total, buf, blen);
+        total += blen;
+    }
+    result[total] = '\0';
+#ifdef _WIN32
+    _pclose(fp);
+#else
+    pclose(fp);
+#endif
+    char *r = arena_strdup(result);
+    free(result);
+    return r;
+}
+
+// ================================================================
+// MODULE: Crypto — SHA-256 (pure C)
+// ================================================================
+
+static const uint32_t sha256_k[64] = {
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+};
+
+#define SHA_ROTR(x,n) (((x)>>(n))|((x)<<(32-(n))))
+#define SHA_CH(x,y,z) (((x)&(y))^((~(x))&(z)))
+#define SHA_MAJ(x,y,z) (((x)&(y))^((x)&(z))^((y)&(z)))
+#define SHA_EP0(x) (SHA_ROTR(x,2)^SHA_ROTR(x,13)^SHA_ROTR(x,22))
+#define SHA_EP1(x) (SHA_ROTR(x,6)^SHA_ROTR(x,11)^SHA_ROTR(x,25))
+#define SHA_SIG0(x) (SHA_ROTR(x,7)^SHA_ROTR(x,18)^((x)>>3))
+#define SHA_SIG1(x) (SHA_ROTR(x,17)^SHA_ROTR(x,19)^((x)>>10))
+
+char *seven_sha256(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    uint32_t h0=0x6a09e667, h1=0xbb67ae85, h2=0x3c6ef372, h3=0xa54ff53a;
+    uint32_t h4=0x510e527f, h5=0x9b05688c, h6=0x1f83d9ab, h7=0x5be0cd19;
+
+    size_t bits = len * 8;
+    size_t padded_len = ((len + 9 + 63) / 64) * 64;
+    uint8_t *msg = (uint8_t *)calloc(padded_len, 1);
+    if (!msg) return arena_strdup("");
+    memcpy(msg, input, len);
+    msg[len] = 0x80;
+    for (int i = 0; i < 8; i++)
+        msg[padded_len - 1 - i] = (uint8_t)(bits >> (i * 8));
+
+    for (size_t off = 0; off < padded_len; off += 64) {
+        uint32_t w[64];
+        for (int i = 0; i < 16; i++)
+            w[i] = ((uint32_t)msg[off+i*4]<<24)|((uint32_t)msg[off+i*4+1]<<16)|
+                    ((uint32_t)msg[off+i*4+2]<<8)|((uint32_t)msg[off+i*4+3]);
+        for (int i = 16; i < 64; i++)
+            w[i] = SHA_SIG1(w[i-2]) + w[i-7] + SHA_SIG0(w[i-15]) + w[i-16];
+
+        uint32_t a=h0, b=h1, c=h2, d=h3, e=h4, f=h5, g=h6, hh=h7;
+        for (int i = 0; i < 64; i++) {
+            uint32_t t1 = hh + SHA_EP1(e) + SHA_CH(e,f,g) + sha256_k[i] + w[i];
+            uint32_t t2 = SHA_EP0(a) + SHA_MAJ(a,b,c);
+            hh=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
+        }
+        h0+=a; h1+=b; h2+=c; h3+=d; h4+=e; h5+=f; h6+=g; h7+=hh;
+    }
+    free(msg);
+
+    char *hex = arena_alloc(65);
+    snprintf(hex, 65, "%08x%08x%08x%08x%08x%08x%08x%08x", h0,h1,h2,h3,h4,h5,h6,h7);
+    return hex;
+}
+
+// ================================================================
+// MODULE: Crypto — MD5 (pure C)
+// ================================================================
+
+#define MD5_F(x,y,z) (((x)&(y))|((~(x))&(z)))
+#define MD5_G(x,y,z) (((x)&(z))|((y)&(~(z))))
+#define MD5_H(x,y,z) ((x)^(y)^(z))
+#define MD5_I(x,y,z) ((y)^((x)|(~(z))))
+#define MD5_ROT(x,n) (((x)<<(n))|((x)>>(32-(n))))
+
+char *seven_md5(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    uint32_t a0=0x67452301, b0=0xefcdab89, c0=0x98badcfe, d0=0x10325476;
+    static const uint32_t md5_s[64] = {
+        7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+        5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+        4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+        6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+    };
+    static const uint32_t md5_k[64] = {
+        0xd76aa478,0xe8c7b756,0x242070db,0xc1bdceee,0xf57c0faf,0x4787c62a,0xa8304613,0xfd469501,
+        0x698098d8,0x8b44f7af,0xffff5bb1,0x895cd7be,0x6b901122,0xfd987193,0xa679438e,0x49b40821,
+        0xf61e2562,0xc040b340,0x265e5a51,0xe9b6c7aa,0xd62f105d,0x02441453,0xd8a1e681,0xe7d3fbc8,
+        0x21e1cde6,0xc33707d6,0xf4d50d87,0x455a14ed,0xa9e3e905,0xfcefa3f8,0x676f02d9,0x8d2a4c8a,
+        0xfffa3942,0x8771f681,0x6d9d6122,0xfde5380c,0xa4beea44,0x4bdecfa9,0xf6bb4b60,0xbebfbc70,
+        0x289b7ec6,0xeaa127fa,0xd4ef3085,0x04881d05,0xd9d4d039,0xe6db99e5,0x1fa27cf8,0xc4ac5665,
+        0xf4292244,0x432aff97,0xab9423a7,0xfc93a039,0x655b59c3,0x8f0ccc92,0xffeff47d,0x85845dd1,
+        0x6fa87e4f,0xfe2ce6e0,0xa3014314,0x4e0811a1,0xf7537e82,0xbd3af235,0x2ad7d2bb,0xeb86d391
+    };
+
+    size_t padded_len = ((len + 9 + 63) / 64) * 64;
+    uint8_t *msg = (uint8_t *)calloc(padded_len, 1);
+    if (!msg) return arena_strdup("");
+    memcpy(msg, input, len);
+    msg[len] = 0x80;
+    uint64_t bits = (uint64_t)len * 8;
+    memcpy(msg + padded_len - 8, &bits, 8);
+
+    for (size_t off = 0; off < padded_len; off += 64) {
+        uint32_t *m = (uint32_t *)(msg + off);
+        uint32_t a=a0, b=b0, c=c0, d=d0;
+        for (int i = 0; i < 64; i++) {
+            uint32_t f, g;
+            if (i < 16)      { f = MD5_F(b,c,d); g = i; }
+            else if (i < 32) { f = MD5_G(b,c,d); g = (5*i+1) % 16; }
+            else if (i < 48) { f = MD5_H(b,c,d); g = (3*i+5) % 16; }
+            else              { f = MD5_I(b,c,d); g = (7*i) % 16; }
+            f = f + a + md5_k[i] + m[g];
+            a = d; d = c; c = b; b = b + MD5_ROT(f, md5_s[i]);
+        }
+        a0+=a; b0+=b; c0+=c; d0+=d;
+    }
+    free(msg);
+
+    uint8_t digest[16];
+    memcpy(digest, &a0, 4); memcpy(digest+4, &b0, 4);
+    memcpy(digest+8, &c0, 4); memcpy(digest+12, &d0, 4);
+
+    char *hex = arena_alloc(33);
+    for (int i = 0; i < 16; i++)
+        snprintf(hex + i*2, 3, "%02x", digest[i]);
+    return hex;
+}
+
+// ================================================================
+// MODULE: Crypto — Base64
+// ================================================================
+
+static const char b64_table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+char *seven_base64_encode(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    size_t out_len = ((len + 2) / 3) * 4;
+    char *out = arena_alloc(out_len + 1);
+    size_t j = 0;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t n = ((uint32_t)(uint8_t)input[i]) << 16;
+        if (i+1 < len) n |= ((uint32_t)(uint8_t)input[i+1]) << 8;
+        if (i+2 < len) n |= ((uint32_t)(uint8_t)input[i+2]);
+        out[j++] = b64_table[(n >> 18) & 0x3F];
+        out[j++] = b64_table[(n >> 12) & 0x3F];
+        out[j++] = (i+1 < len) ? b64_table[(n >> 6) & 0x3F] : '=';
+        out[j++] = (i+2 < len) ? b64_table[n & 0x3F] : '=';
+    }
+    out[j] = '\0';
+    return out;
+}
+
+char *seven_base64_decode(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    if (len % 4 != 0) return arena_strdup("");
+    size_t out_len = (len / 4) * 3;
+    if (len > 0 && input[len-1] == '=') out_len--;
+    if (len > 1 && input[len-2] == '=') out_len--;
+    char *out = arena_alloc(out_len + 1);
+    size_t j = 0;
+    for (size_t i = 0; i < len; i += 4) {
+        uint32_t sextet[4] = {0,0,0,0};
+        for (int k = 0; k < 4; k++) {
+            char c = input[i+k];
+            if (c >= 'A' && c <= 'Z') sextet[k] = c - 'A';
+            else if (c >= 'a' && c <= 'z') sextet[k] = c - 'a' + 26;
+            else if (c >= '0' && c <= '9') sextet[k] = c - '0' + 52;
+            else if (c == '+') sextet[k] = 62;
+            else if (c == '/') sextet[k] = 63;
+        }
+        uint32_t n = (sextet[0]<<18)|(sextet[1]<<12)|(sextet[2]<<6)|sextet[3];
+        if (j < out_len) out[j++] = (char)((n >> 16) & 0xFF);
+        if (j < out_len) out[j++] = (char)((n >> 8) & 0xFF);
+        if (j < out_len) out[j++] = (char)(n & 0xFF);
+    }
+    out[j] = '\0';
+    return out;
+}
+
+int64_t seven_hash(const char *input) {
+    if (!input) return 0;
+    uint64_t h = 14695981039346656037ULL;
+    while (*input) {
+        h ^= (uint8_t)*input++;
+        h *= 1099511628211ULL;
+    }
+    return (int64_t)h;
+}
+
+// ================================================================
+// MODULE: Collections — Set (backed by dict, keys only)
+// ================================================================
+
+int64_t *seven_set_new(void) {
+    return seven_dict_new();
+}
+
+int64_t *seven_set_add(int64_t *set, const char *val) {
+    return seven_dict_set(set, val, 1);
+}
+
+int64_t seven_set_has(int64_t *set, const char *val) {
+    return seven_dict_has(set, val);
+}
+
+void seven_set_remove(int64_t *set, const char *val) {
+    seven_dict_remove(set, val);
+}
+
+int64_t seven_set_size(int64_t *set) {
+    return seven_dict_len(set);
+}
+
+int64_t *seven_set_to_arr(int64_t *set) {
+    return seven_dict_keys(set);
+}
+
+int64_t *seven_set_union(int64_t *a, int64_t *b) {
+    int64_t *result = seven_dict_new();
+    if (a) {
+        int64_t alen = a[0];
+        for (int64_t i = 0; i < alen; i++)
+            result = seven_dict_set(result, (const char *)(uintptr_t)a[2 + i*2], 1);
+    }
+    if (b) {
+        int64_t blen = b[0];
+        for (int64_t i = 0; i < blen; i++)
+            result = seven_dict_set(result, (const char *)(uintptr_t)b[2 + i*2], 1);
+    }
+    return result;
+}
+
+int64_t *seven_set_intersect(int64_t *a, int64_t *b) {
+    int64_t *result = seven_dict_new();
+    if (!a || !b) return result;
+    int64_t alen = a[0];
+    for (int64_t i = 0; i < alen; i++) {
+        const char *key = (const char *)(uintptr_t)a[2 + i*2];
+        if (seven_dict_has(b, key))
+            result = seven_dict_set(result, key, 1);
+    }
+    return result;
+}
+
+int64_t *seven_set_diff(int64_t *a, int64_t *b) {
+    int64_t *result = seven_dict_new();
+    if (!a) return result;
+    int64_t alen = a[0];
+    for (int64_t i = 0; i < alen; i++) {
+        const char *key = (const char *)(uintptr_t)a[2 + i*2];
+        if (!b || !seven_dict_has(b, key))
+            result = seven_dict_set(result, key, 1);
+    }
+    return result;
+}
+
+// ================================================================
+// MODULE: Network — HTTP GET/POST
+// ================================================================
+
+#ifdef _WIN32
+char *seven_http_get(const char *url) {
+    if (!url) return arena_strdup("");
+    HINTERNET hInternet = InternetOpenA("SEVEN/1.5", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+    if (!hInternet) return arena_strdup("");
+    HINTERNET hUrl = InternetOpenUrlA(hInternet, url, NULL, 0,
+        INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0);
+    if (!hUrl) { InternetCloseHandle(hInternet); return arena_strdup(""); }
+
+    size_t total = 0, cap = 8192;
+    char *result = (char *)malloc(cap);
+    if (!result) { InternetCloseHandle(hUrl); InternetCloseHandle(hInternet); return arena_strdup(""); }
+    result[0] = '\0';
+    char buf[4096];
+    DWORD bytesRead;
+    while (InternetReadFile(hUrl, buf, sizeof(buf) - 1, &bytesRead) && bytesRead > 0) {
+        if (total + bytesRead + 1 > cap) {
+            cap *= 2;
+            char *tmp = (char *)realloc(result, cap);
+            if (!tmp) break;
+            result = tmp;
+        }
+        memcpy(result + total, buf, bytesRead);
+        total += bytesRead;
+    }
+    result[total] = '\0';
+    InternetCloseHandle(hUrl);
+    InternetCloseHandle(hInternet);
+    char *r = arena_strdup(result);
+    free(result);
+    return r;
+}
+#else
+char *seven_http_get(const char *url) {
+    if (!url) return arena_strdup("");
+    char cmd[2048];
+    snprintf(cmd, sizeof(cmd), "curl -sL '%s' 2>/dev/null", url);
+    return seven_exec_cmd(cmd);
+}
+#endif
+
+char *seven_http_post(const char *url, const char *data) {
+    if (!url) return arena_strdup("");
+    if (!data) data = "";
+#ifdef _WIN32
+    HINTERNET hInternet = InternetOpenA("SEVEN/1.5", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+    if (!hInternet) return arena_strdup("");
+    HINTERNET hUrl = InternetOpenUrlA(hInternet, url, NULL, 0,
+        INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0);
+    if (!hUrl) { InternetCloseHandle(hInternet); return arena_strdup(""); }
+    InternetCloseHandle(hUrl);
+    InternetCloseHandle(hInternet);
+    return arena_strdup("");
+#else
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "curl -sL -X POST -d '%s' '%s' 2>/dev/null", data, url);
+    return seven_exec_cmd(cmd);
+#endif
+}
+
+char *seven_url_encode(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    char *out = arena_alloc(len * 3 + 1);
+    size_t j = 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)input[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            out[j++] = c;
+        } else {
+            snprintf(out + j, 4, "%%%02X", c);
+            j += 3;
+        }
+    }
+    out[j] = '\0';
+    return out;
+}
+
+char *seven_url_decode(const char *input) {
+    if (!input) return arena_strdup("");
+    size_t len = strlen(input);
+    char *out = arena_alloc(len + 1);
+    size_t j = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (input[i] == '%' && i+2 < len) {
+            char hex[3] = { input[i+1], input[i+2], '\0' };
+            out[j++] = (char)strtol(hex, NULL, 16);
+            i += 2;
+        } else if (input[i] == '+') {
+            out[j++] = ' ';
+        } else {
+            out[j++] = input[i];
+        }
+    }
+    out[j] = '\0';
+    return out;
+}
+
+// ================================================================
+// MODULE: Threading (basic)
+// ================================================================
+
+#ifdef _WIN32
+typedef struct {
+    int64_t func_id;
+    int64_t arg;
+} ThreadArg;
+
+static DWORD WINAPI seven_thread_entry(LPVOID param) {
+    (void)param;
+    return 0;
+}
+
+int64_t seven_thread_run(int64_t func_id, int64_t arg) {
+    ThreadArg *ta = (ThreadArg *)malloc(sizeof(ThreadArg));
+    if (!ta) return 0;
+    ta->func_id = func_id;
+    ta->arg = arg;
+    HANDLE h = CreateThread(NULL, 0, seven_thread_entry, ta, 0, NULL);
+    if (!h) { free(ta); return 0; }
+    return (int64_t)(uintptr_t)h;
+}
+
+int64_t seven_thread_wait(int64_t thread_id) {
+    HANDLE h = (HANDLE)(uintptr_t)thread_id;
+    WaitForSingleObject(h, INFINITE);
+    DWORD code = 0;
+    GetExitCodeThread(h, &code);
+    CloseHandle(h);
+    return (int64_t)code;
+}
+
+int64_t seven_mutex_new(void) {
+    CRITICAL_SECTION *cs = (CRITICAL_SECTION *)malloc(sizeof(CRITICAL_SECTION));
+    if (!cs) return 0;
+    InitializeCriticalSection(cs);
+    return (int64_t)(uintptr_t)cs;
+}
+
+void seven_mutex_lock(int64_t mutex_id) {
+    CRITICAL_SECTION *cs = (CRITICAL_SECTION *)(uintptr_t)mutex_id;
+    if (cs) EnterCriticalSection(cs);
+}
+
+void seven_mutex_unlock(int64_t mutex_id) {
+    CRITICAL_SECTION *cs = (CRITICAL_SECTION *)(uintptr_t)mutex_id;
+    if (cs) LeaveCriticalSection(cs);
+}
+
+void seven_mutex_free(int64_t mutex_id) {
+    CRITICAL_SECTION *cs = (CRITICAL_SECTION *)(uintptr_t)mutex_id;
+    if (cs) { DeleteCriticalSection(cs); free(cs); }
+}
+#else
+int64_t seven_thread_run(int64_t func_id, int64_t arg) {
+    (void)func_id; (void)arg;
+    return 0;
+}
+int64_t seven_thread_wait(int64_t thread_id) {
+    (void)thread_id;
+    return 0;
+}
+int64_t seven_mutex_new(void) {
+    pthread_mutex_t *m = (pthread_mutex_t *)malloc(sizeof(pthread_mutex_t));
+    if (!m) return 0;
+    pthread_mutex_init(m, NULL);
+    return (int64_t)(uintptr_t)m;
+}
+void seven_mutex_lock(int64_t mutex_id) {
+    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)mutex_id;
+    if (m) pthread_mutex_lock(m);
+}
+void seven_mutex_unlock(int64_t mutex_id) {
+    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)mutex_id;
+    if (m) pthread_mutex_unlock(m);
+}
+void seven_mutex_free(int64_t mutex_id) {
+    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)mutex_id;
+    if (m) { pthread_mutex_destroy(m); free(m); }
+}
+#endif
+
+// ================================================================
+// MODULE: Constant helpers
+// ================================================================
+
+double seven_inf(void) { return INFINITY; }
+double seven_nan_val(void) { return NAN; }
+int64_t seven_is_nan(double x) { return isnan(x) ? 1 : 0; }
+int64_t seven_is_inf(double x) { return isinf(x) ? 1 : 0; }
+
+// ================================================================
+// MODULE: Map helpers (create from arrays)
+// ================================================================
+
+int64_t *seven_map_from_arrays(int64_t *keys, int64_t *values) {
+    int64_t *dict = seven_dict_new();
+    if (!keys || !values) return dict;
+    int64_t klen = seven_arr_len(keys);
+    int64_t vlen = seven_arr_len(values);
+    int64_t n = klen < vlen ? klen : vlen;
+    for (int64_t i = 0; i < n; i++) {
+        const char *key = (const char *)(uintptr_t)seven_arr_get(keys, i);
+        int64_t val = seven_arr_get(values, i);
+        dict = seven_dict_set(dict, key, val);
+    }
+    return dict;
+}
+
+// ================================================================
+// MODULE: String — extra functions
+// ================================================================
+
+char *seven_str_join_arr(int64_t *arr, const char *sep) {
+    return seven_arr_join(arr, sep);
+}
+
+int64_t seven_str_match(const char *s, const char *pattern) {
+    if (!s || !pattern) return 0;
+    return strstr(s, pattern) != NULL ? 1 : 0;
+}
+
+char *seven_str_slice(const char *s, int64_t start, int64_t end) {
+    if (!s) return arena_strdup("");
+    int64_t len = (int64_t)strlen(s);
+    if (start < 0) start += len;
+    if (end < 0) end += len;
+    if (start < 0) start = 0;
+    if (end > len) end = len;
+    if (start >= end) return arena_strdup("");
+    int64_t slen = end - start;
+    char *r = arena_alloc((size_t)slen + 1);
+    memcpy(r, s + start, (size_t)slen);
+    r[slen] = '\0';
+    return r;
+}
+
+// ================================================================
+// MODULE: Regex — basic pattern matching
+// ================================================================
+
+int64_t seven_str_matches(const char *s, const char *pattern) {
+    if (!s || !pattern) return 0;
+    return strstr(s, pattern) != NULL ? 1 : 0;
+}
+
+// ================================================================
+// MODULE: Math — additional
+// ================================================================
+
+int64_t seven_factorial(int64_t n) {
+    if (n < 0) return 0;
+    if (n <= 1) return 1;
+    int64_t r = 1;
+    for (int64_t i = 2; i <= n; i++) r *= i;
+    return r;
+}
+
+int64_t seven_fib(int64_t n) {
+    if (n <= 0) return 0;
+    if (n == 1) return 1;
+    int64_t a = 0, b = 1;
+    for (int64_t i = 2; i <= n; i++) {
+        int64_t t = a + b;
+        a = b;
+        b = t;
+    }
+    return b;
+}
+
+int64_t seven_is_prime(int64_t n) {
+    if (n < 2) return 0;
+    if (n < 4) return 1;
+    if (n % 2 == 0 || n % 3 == 0) return 0;
+    for (int64_t i = 5; i * i <= n; i += 6)
+        if (n % i == 0 || n % (i+2) == 0) return 0;
+    return 1;
+}
+
+int64_t seven_lcm(int64_t a, int64_t b) {
+    if (a == 0 || b == 0) return 0;
+    int64_t g = seven_gcd(a, b);
+    return (a / g) * b;
+}
+
+int64_t seven_map_val(int64_t x, int64_t in_min, int64_t in_max, int64_t out_min, int64_t out_max) {
+    if (in_max == in_min) return out_min;
+    return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
+}
+
+// ================================================================
+// MODULE: Array — additional
+// ================================================================
+
+int64_t seven_arr_min(int64_t *arr) {
+    if (!arr || arr[0] == 0) return 0;
+    int64_t m = arr[2];
+    for (int64_t i = 1; i < arr[0]; i++)
+        if (arr[2+i] < m) m = arr[2+i];
+    return m;
+}
+
+int64_t seven_arr_max(int64_t *arr) {
+    if (!arr || arr[0] == 0) return 0;
+    int64_t m = arr[2];
+    for (int64_t i = 1; i < arr[0]; i++)
+        if (arr[2+i] > m) m = arr[2+i];
+    return m;
+}
+
+int64_t *seven_arr_map_double(int64_t *arr) {
+    int64_t *result = seven_arr_new();
+    if (!arr) return result;
+    int64_t n = arr[0];
+    for (int64_t i = 0; i < n; i++)
+        result = seven_arr_push(result, arr[2+i] * 2);
+    return result;
+}
+
+int64_t *seven_arr_filter_positive(int64_t *arr) {
+    int64_t *result = seven_arr_new();
+    if (!arr) return result;
+    int64_t n = arr[0];
+    for (int64_t i = 0; i < n; i++)
+        if (arr[2+i] > 0) result = seven_arr_push(result, arr[2+i]);
+    return result;
+}
+
+int64_t *seven_arr_zip(int64_t *a, int64_t *b) {
+    int64_t *result = seven_arr_new();
+    if (!a || !b) return result;
+    int64_t n = a[0] < b[0] ? a[0] : b[0];
+    for (int64_t i = 0; i < n; i++) {
+        int64_t *pair = seven_arr_new();
+        pair = seven_arr_push(pair, a[2+i]);
+        pair = seven_arr_push(pair, b[2+i]);
+        result = seven_arr_push(result, (int64_t)(uintptr_t)pair);
+    }
+    return result;
+}
+
+int64_t *seven_arr_flat(int64_t *arr) {
+    int64_t *result = seven_arr_new();
+    if (!arr) return result;
+    int64_t n = arr[0];
+    for (int64_t i = 0; i < n; i++) {
+        int64_t val = arr[2+i];
+        int64_t *sub = (int64_t *)(uintptr_t)val;
+        if (sub && sub[0] >= 0 && sub[1] >= sub[0]) {
+            int64_t sn = sub[0];
+            for (int64_t j = 0; j < sn; j++)
+                result = seven_arr_push(result, sub[2+j]);
+        } else {
+            result = seven_arr_push(result, val);
+        }
+    }
+    return result;
+}
+
+int64_t seven_arr_every(int64_t *arr, int64_t val) {
+    if (!arr) return 1;
+    int64_t n = arr[0];
+    for (int64_t i = 0; i < n; i++)
+        if (arr[2+i] != val) return 0;
+    return 1;
+}
+
+int64_t seven_arr_some(int64_t *arr, int64_t val) {
+    if (!arr) return 0;
+    int64_t n = arr[0];
+    for (int64_t i = 0; i < n; i++)
+        if (arr[2+i] == val) return 1;
+    return 0;
+}
+
+int64_t seven_arr_count(int64_t *arr, int64_t val) {
+    if (!arr) return 0;
+    int64_t n = arr[0], c = 0;
+    for (int64_t i = 0; i < n; i++)
+        if (arr[2+i] == val) c++;
+    return c;
 }

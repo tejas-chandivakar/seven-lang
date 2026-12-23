@@ -39,7 +39,7 @@ static char *read_file(const char *path) {
 
 static void print_usage(void) {
     fprintf(stderr,
-        "SEVEN Language v1.5 — Write Simple. Run Native.\n"
+        "SEVEN Language v1.6 — Write Simple. Run Native.\n"
         "\n"
         "Usage: seven <command> <file.seven> [options]\n"
         "\n"
@@ -58,7 +58,7 @@ static void print_usage(void) {
 }
 
 static int run_repl(void) {
-    printf("SEVEN v1.5 REPL — type 'exit' or Ctrl+C to quit\n");
+    printf("SEVEN v1.6 REPL — type 'exit' or Ctrl+C to quit\n");
     printf("  Multi-line: end blocks with 'end' or 'done'\n\n");
 
     char *history = malloc(65536);
@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
 
     // Version / help
     if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        printf("SEVEN v1.5 (LLVM backend)\n");
+        printf("SEVEN v1.6 (LLVM backend)\n");
         return 0;
     }
     if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {

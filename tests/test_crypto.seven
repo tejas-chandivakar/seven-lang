@@ -1,0 +1,42 @@
+!! Test crypto module: sha256, md5, base64, hash
+
+!! SHA-256
+let h1 = sha256("hello")
+assert(len(h1) == 64, "sha256 returns 64-char hex")
+show h1
+
+let h2 = sha256("")
+assert(len(h2) == 64, "sha256 of empty string is 64 chars")
+
+let h3 = sha256("hello")
+assert(h3 is h1, "sha256 is deterministic")
+
+!! MD5
+let m1 = md5("hello")
+assert(len(m1) == 32, "md5 returns 32-char hex")
+show m1
+
+let m2 = md5("")
+assert(len(m2) == 32, "md5 of empty string is 32 chars")
+
+!! Base64
+let b1 = base64_encode("Hello, World!")
+show b1
+assert(b1 is "SGVsbG8sIFdvcmxkIQ==", "base64 encode correct")
+
+let d1 = base64_decode(b1)
+assert(d1 is "Hello, World!", "base64 round-trip")
+
+let b2 = base64_encode("SEVEN")
+let d2 = base64_decode(b2)
+assert(d2 is "SEVEN", "base64 round-trip SEVEN")
+
+!! Hash (FNV-1a)
+let hv1 = hash("hello")
+let hv2 = hash("hello")
+assert(hv1 == hv2, "hash is deterministic")
+
+let hv3 = hash("world")
+assert(hv1 != hv3, "different strings different hash")
+
+show "All crypto tests passed!"

@@ -1,0 +1,28 @@
+!! Test advanced math: factorial, fib, is_prime, lcm
+
+!! Factorial
+assert(factorial(0) == 1, "0! == 1")
+assert(factorial(1) == 1, "1! == 1")
+assert(factorial(5) == 120, "5! == 120")
+assert(factorial(10) == 3628800, "10! == 3628800")
+
+!! Fibonacci
+assert(fib(0) == 0, "fib(0) == 0")
+assert(fib(1) == 1, "fib(1) == 1")
+assert(fib(10) == 55, "fib(10) == 55")
+assert(fib(20) == 6765, "fib(20) == 6765")
+
+!! is_prime
+assert(is_prime(2) == 1, "2 is prime")
+assert(is_prime(3) == 1, "3 is prime")
+assert(is_prime(4) == 0, "4 is not prime")
+assert(is_prime(17) == 1, "17 is prime")
+assert(is_prime(100) == 0, "100 is not prime")
+assert(is_prime(97) == 1, "97 is prime")
+
+!! LCM
+assert(lcm(4, 6) == 12, "lcm(4,6) == 12")
+assert(lcm(3, 7) == 21, "lcm(3,7) == 21")
+assert(lcm(12, 18) == 36, "lcm(12,18) == 36")
+
+show "All advanced math tests passed!"

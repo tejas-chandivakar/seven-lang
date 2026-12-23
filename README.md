@@ -35,7 +35,7 @@ seven run hello.seven
 | **Control Flow** | if/else, while, for, each, match/case with pattern matching, try/catch |
 | **Functions** | First-class functions, default parameters, variadic args, return type annotations, closures |
 | **Modules** | `use` imports, C FFI (`extern`), package manager (SPM) |
-| **Standard Library** | 100+ built-in functions — math, string, array, dict, file I/O, JSON, OS, time |
+| **Standard Library** | 150+ built-in functions — math, string, array, dict, file I/O, JSON, OS, time, crypto, network, threading, collections |
 | **Dual Syntax** | Hybrid mode (traditional) and Natural mode (English-like) |
 | **Self-hosted** | SEVEN's own compiler is written in SEVEN |
 
@@ -216,15 +216,17 @@ perform greet with "World"
 
 ## Standard Library
 
-### Math (30+ functions)
+### Math (35+ functions)
 
 `abs` `sqrt` `pow` `min` `max` `clamp` `gcd` `sign` `random` `sum` `avg`
 `sin` `cos` `tan` `asin` `acos` `atan` `atan2`
 `log` `log2` `log10` `exp` `pi` `euler`
 `hypot` `degrees` `radians` `fmod` `fmin` `fmax`
 `floor` `ceil` `round` `float` `int`
+`factorial` `fib` `is_prime` `lcm` `map_val`
+`inf` `nan_val` `is_nan` `is_inf`
 
-### String (25+ functions)
+### String (28+ functions)
 
 `len` `upper` `lower` `trim` `lstrip` `rstrip`
 `contains` `replace` `substr` `find` `count` `split` `join`
@@ -232,17 +234,42 @@ perform greet with "World"
 `title` `capitalize` `str_reverse`
 `is_digit` `is_alpha` `is_space`
 `char_at` `ord` `chr`
+`str_match` `matches` `str_slice`
 
-### Array (20+ functions)
+### Array (27+ functions)
 
 `push` `pop` `insert` `remove` `sort` `reverse` `shuffle`
 `slice` `concat` `unique` `fill` `range` `step`
 `find` `index` `len` `join` `clear`
+`arr_min` `arr_max` `zip` `flat` `flatten`
+`every` `some` `arr_count`
 
 ### Dictionary
 
 `keys` `values` `has` `remove_key` `merge` `len`
 `map_new` `map_set` `map_get` `map_has` `map_keys`
+`map_from_arrays`
+
+### Crypto (pure C, zero dependencies)
+
+`sha256` `md5` `base64_encode` `base64_decode` `hash`
+
+### Network
+
+`http_get` `http_post` `url_encode` `url_decode`
+
+### Collections
+
+`set_new` `set_add` `set_has` `set_remove` `set_size`
+`set_to_arr` `set_union` `set_intersect` `set_diff`
+
+### Process
+
+`exec_cmd`
+
+### Threading
+
+`mutex_new` `mutex_lock` `mutex_unlock` `mutex_free`
 
 ### File / OS
 
@@ -259,6 +286,14 @@ perform greet with "World"
 ### Type
 
 `type` `bool` `str` `int` `float` `number` `hex` `bin`
+
+### Type Aliases
+
+```
+type Age = int
+type Name = string
+type Score = float
+```
 
 ---
 

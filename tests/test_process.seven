@@ -1,0 +1,12 @@
+!! Test process module: exec_cmd
+
+!! Execute a simple command
+let result = exec_cmd("echo hello")
+show result
+assert(contains(result, "hello"), "exec_cmd captures output")
+
+!! Execute command that produces multiple lines
+let ver = exec_cmd("seven --version")
+show ver
+
+show "All process tests passed!"

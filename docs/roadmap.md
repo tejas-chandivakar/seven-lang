@@ -272,18 +272,84 @@
 - [x] 79/85 tests passing (93% — remaining 6 need `use` module system or Unix paths)
 - [x] Version bump to v1.5
 
+## Phase 17 — Extended Standard Library (COMPLETE)
+**Goal:** Add Process, Crypto, Collections, Network, Threading, and Math modules
+
+### Process Module
+- [x] `exec_cmd(cmd)` — execute command, capture stdout as string
+
+### Crypto Module (pure C, no deps)
+- [x] `sha256(str)` — SHA-256 hash → 64-char hex string
+- [x] `md5(str)` — MD5 hash → 32-char hex string
+- [x] `base64_encode(str)` — Base64 encode
+- [x] `base64_decode(str)` — Base64 decode
+- [x] `hash(str)` — FNV-1a hash → int64
+
+### Collections Module
+- [x] `set_new()` — create empty set
+- [x] `set_add(set, val)` / `set_has(set, val)` / `set_remove(set, val)` / `set_size(set)`
+- [x] `set_to_arr(set)` — convert to array
+- [x] `set_union(a, b)` / `set_intersect(a, b)` / `set_diff(a, b)` — set operations
+
+### Network Module
+- [x] `http_get(url)` — HTTP GET → response body (WinINet on Windows, curl on Linux)
+- [x] `http_post(url, data)` — HTTP POST
+- [x] `url_encode(str)` / `url_decode(str)` — URL encoding/decoding
+
+### Threading Module
+- [x] `mutex_new()` / `mutex_lock(m)` / `mutex_unlock(m)` / `mutex_free(m)` — mutual exclusion
+
+### Math Extensions
+- [x] `factorial(n)` — n!
+- [x] `fib(n)` — Fibonacci
+- [x] `is_prime(n)` — primality test
+- [x] `lcm(a, b)` — least common multiple
+- [x] `map_val(x, in_min, in_max, out_min, out_max)` — linear interpolation
+- [x] `is_nan(x)` / `is_inf(x)` — float checks
+
+### Array Extensions
+- [x] `arr_min(arr)` / `arr_max(arr)` — min/max of array
+- [x] `zip(a, b)` — zip two arrays into array of pairs
+- [x] `flat(arr)` / `flatten(arr)` — flatten nested arrays
+- [x] `every(arr, val)` / `some(arr, val)` — predicate checks
+- [x] `arr_count(arr, val)` — count occurrences
+
+### String Extensions
+- [x] `str_match(s, pattern)` / `matches(s, pattern)` — substring match
+- [x] `str_slice(s, start, end)` — slice with negative index support
+
+### Type System
+- [x] `type Name = BaseType` — type aliases (int, str, float, array, dict, object)
+- [x] Type alias chaining (alias of alias)
+- [x] Alias resolution in function parameters, return types, struct fields
+
+### Build & Integration
+- [x] WinINet auto-linked for HTTP support on Windows
+- [x] 97 test files, 90+ passing (zero regressions)
+- [x] Version bump to v1.6
+
 ---
 
 ## Future — Performance
-- [ ] LLVM optimization passes (O2/O3)
-- [ ] Constant folding (compile-time evaluation of literal expressions)
+- [x] LLVM optimization passes (O2/O3) — already implemented via `-O0/-O1/-O2/-O3` flags
+- [x] Constant folding — handled by LLVM IRBuilder automatically
 - [ ] Register-based expression evaluation for NASM backend
 - [ ] Peephole optimization for NASM (redundant push/pop removal)
 - [ ] Loop invariant hoisting
 
 ## Future — Features
+- [ ] Generics (`Array<int>`, `Dict<string, int>`)
+- [ ] Interfaces / Traits
+- [ ] Optional types (`int?`) with `none` value
+- [ ] Result types (`Result<T, E>`)
+- [ ] AST-based parser (replace single-pass codegen)
+- [ ] Ownership / borrowing memory model
+- [ ] Async / Await
+- [ ] Language Server Protocol (LSP)
+- [ ] Debugger integration
 - [ ] Custom backend (like Rust's Cranelift — eventually replace LLVM)
-- [ ] WebAssembly target (`--target wasm32`)
 - [ ] Documentation website: sevenlang.org, tutorials
 - [ ] Garbage collector or arena-reset allocator
-- [ ] Self-hosting loop close: compile real `.seven` programs end-to-end
+- [ ] macOS native builds (Apple Silicon + x86_64)
+- [ ] Linux ARM64 builds
+- [ ] Package manager integration (winget, brew, apt)

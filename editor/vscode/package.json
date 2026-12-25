@@ -1,13 +1,17 @@
 {
   "name": "seven-language",
   "displayName": "SEVEN Language",
-  "description": "Syntax highlighting for the SEVEN programming language",
-  "version": "1.5.0",
+  "description": "Syntax highlighting and LSP support for the SEVEN programming language",
+  "version": "2.0.0",
   "publisher": "tejas-chandivakar",
   "engines": {
-    "vscode": "^1.70.0"
+    "vscode": "^1.75.0"
   },
   "categories": ["Programming Languages"],
+  "activationEvents": [
+    "onLanguage:seven"
+  ],
+  "main": "./out/extension.js",
   "contributes": {
     "languages": [
       {
@@ -29,6 +33,27 @@
         "language": "seven",
         "path": "./snippets/seven.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "SEVEN",
+      "properties": {
+        "seven.lspPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to seven-lsp executable. Leave empty to auto-detect."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "typescript": "^5.0.0"
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
   }
 }

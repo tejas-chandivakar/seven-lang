@@ -1,0 +1,6 @@
+!! Test module system
+use "test_module_lib.seven"
+greet("World")
+set result = add(10, 20)
+show result
+show "done"

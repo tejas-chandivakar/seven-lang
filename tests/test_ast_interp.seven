@@ -1,0 +1,15 @@
+!! Test string interpolation in AST pipeline
+set name = "SEVEN"
+set age = 7
+show "Hello {name}"
+!! Expected: Hello SEVEN
+
+show "Age is {age}"
+!! Expected: Age is 7
+
+set x = 42
+set y = 100
+show "{x} + {y}"
+!! Expected: 42 + 100
+
+show "done"

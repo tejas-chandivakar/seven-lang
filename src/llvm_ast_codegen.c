@@ -57,17 +57,91 @@ static LLVMValueRef ast_compile_expr(SevenModule *mod, ASTNode *node) {
         }
 
         case NODE_STRING_LIT: {
-            LLVMValueRef str = LLVMBuildGlobalStringPtr(mod->builder, node->str_val, "str");
+            const char *sv = node->str_val;
+            LLVMTypeRef pt = LLVMPointerType(LLVMInt8Type(), 0);
+            LLVMTypeRef i64 = LLVMInt64Type();
+
+            // String interpolation: "hello {name} world"
+            if (strchr(sv, '{') != NULL) {
+                LLVMValueRef concat_fn = LLVMGetNamedFunction(mod->module, "seven_str_concat");
+                LLVMValueRef val_to_str = LLVMGetNamedFunction(mod->module, "seven_val_to_str");
+                LLVMValueRef result = NULL;
+                const char *p = sv;
+                while (*p) {
+                    if (*p == '{') {
+                        const char *start = p + 1;
+                        const char *end = strchr(start, '}');
+                        if (!end) break;
+                        char varname[256];
+                        int vlen = (int)(end - start);
+                        if (vlen >= 255) vlen = 255;
+                        memcpy(varname, start, vlen);
+                        varname[vlen] = '\0';
+                        // Look up variable
+                        LLVMValueRef val = NULL;
+                        for (int vi = mod->var_count - 1; vi >= 0; vi--) {
+                            if (strcmp(mod->vars[vi].name, varname) == 0) {
+                                val = LLVMBuildLoad2(mod->builder, i64, mod->vars[vi].alloca, varname);
+                                break;
+                            }
+                        }
+                        if (!val) val = LLVMConstInt(i64, 0, 0);
+                        // Convert to string pointer
+                        LLVMValueRef str_ptr;
+                        if (val_to_str) {
+                            LLVMTypeRef ft = LLVMFunctionType(pt, &i64, 1, 0);
+                            str_ptr = LLVMBuildCall2(mod->builder, ft, val_to_str, &val, 1, "vts");
+                        } else {
+                            str_ptr = val_to_ptr(mod, val);
+                        }
+                        if (result && concat_fn) {
+                            LLVMTypeRef pts[] = {pt, pt};
+                            LLVMValueRef as[] = {result, str_ptr};
+                            LLVMTypeRef ft = LLVMFunctionType(pt, pts, 2, 0);
+                            result = LLVMBuildCall2(mod->builder, ft, concat_fn, as, 2, "cat");
+                        } else {
+                            result = str_ptr;
+                        }
+                        p = end + 1;
+                    } else {
+                        const char *seg_start = p;
+                        while (*p && *p != '{') p++;
+                        char seg[4096];
+                        int slen = (int)(p - seg_start);
+                        if (slen >= 4095) slen = 4095;
+                        memcpy(seg, seg_start, slen);
+                        seg[slen] = '\0';
+                        LLVMValueRef seg_ptr = LLVMBuildGlobalStringPtr(mod->builder, seg, "seg");
+                        LLVMValueRef arena_fn = LLVMGetNamedFunction(mod->module, "seven_arena_strdup");
+                        if (arena_fn) {
+                            LLVMTypeRef ft = LLVMFunctionType(pt, &pt, 1, 0);
+                            seg_ptr = LLVMBuildCall2(mod->builder, ft, arena_fn, &seg_ptr, 1, "aseg");
+                        }
+                        if (result && concat_fn) {
+                            LLVMTypeRef pts[] = {pt, pt};
+                            LLVMValueRef as[] = {result, seg_ptr};
+                            LLVMTypeRef ft = LLVMFunctionType(pt, pts, 2, 0);
+                            result = LLVMBuildCall2(mod->builder, ft, concat_fn, as, 2, "cat");
+                        } else {
+                            result = seg_ptr;
+                        }
+                    }
+                }
+                if (!result) result = LLVMBuildGlobalStringPtr(mod->builder, "", "empty");
+                return LLVMBuildPtrToInt(mod->builder, result, i64, "interp_i");
+            }
+
+            // Regular string (no interpolation)
+            LLVMValueRef str = LLVMBuildGlobalStringPtr(mod->builder, sv, "str");
             LLVMValueRef arena_fn = LLVMGetNamedFunction(mod->module, "seven_arena_strdup");
             if (arena_fn) {
                 LLVMValueRef args[] = { str };
                 LLVMValueRef dup = LLVMBuildCall2(mod->builder,
-                    LLVMFunctionType(LLVMPointerType(LLVMInt8Type(), 0),
-                        (LLVMTypeRef[]){LLVMPointerType(LLVMInt8Type(), 0)}, 1, 0),
+                    LLVMFunctionType(pt, &pt, 1, 0),
                     arena_fn, args, 1, "arena_str");
-                return LLVMBuildPtrToInt(mod->builder, dup, LLVMInt64Type(), "str_i");
+                return LLVMBuildPtrToInt(mod->builder, dup, i64, "str_i");
             }
-            return LLVMBuildPtrToInt(mod->builder, str, LLVMInt64Type(), "str_i");
+            return LLVMBuildPtrToInt(mod->builder, str, i64, "str_i");
         }
 
         case NODE_BOOL_LIT:
@@ -1078,9 +1152,79 @@ static void ast_compile_stmt(SevenModule *mod, ASTNode *node) {
         case NODE_STRUCT_DEF:
         case NODE_ENUM_DEF:
         case NODE_INTERFACE_DEF:
-        case NODE_USE:
         case NODE_MODE:
             break;
+
+        case NODE_USE: {
+            if (!node->use.module_name) break;
+            // Deduplicate imports
+            static char *imported[64];
+            static int import_count = 0;
+            for (int i = 0; i < import_count; i++)
+                if (strcmp(imported[i], node->use.module_name) == 0) goto use_done;
+            if (import_count < 64) imported[import_count++] = strdup(node->use.module_name);
+
+            // Resolve path relative to current file or CWD
+            char fullpath[1024];
+            const char *base = mod->lex ? mod->lex->filename : "";
+            const char *sep = strrchr(base, '/');
+            const char *sep2 = strrchr(base, '\\');
+            if (sep2 && (!sep || sep2 > sep)) sep = sep2;
+
+            FILE *uf = NULL;
+            if (sep) {
+                int dirlen = (int)(sep - base + 1);
+                snprintf(fullpath, sizeof(fullpath), "%.*s%s", dirlen, base, node->use.module_name);
+                uf = fopen(fullpath, "r");
+            }
+            if (!uf) {
+                snprintf(fullpath, sizeof(fullpath), "%s", node->use.module_name);
+                uf = fopen(fullpath, "r");
+            }
+            if (!uf) {
+                fprintf(stderr, "%s:%d: error: cannot open module '%s'\n",
+                    base, node->line, node->use.module_name);
+                break;
+            }
+            fseek(uf, 0, SEEK_END);
+            long ulen = ftell(uf);
+            fseek(uf, 0, SEEK_SET);
+            char *usrc = malloc(ulen + 1);
+            fread(usrc, 1, ulen, uf);
+            usrc[ulen] = '\0';
+            fclose(uf);
+
+            // Lex → Parse → compile into same module
+            Lexer ulex;
+            lexer_init(&ulex, usrc, fullpath);
+            lexer_tokenize(&ulex);
+
+            Lexer *old_lex = mod->lex;
+            mod->lex = &ulex;
+
+            ASTNode *uast = seven_parse(&ulex);
+            if (uast && uast->type == NODE_PROGRAM) {
+                // Functions first
+                for (int i = 0; i < uast->block.stmt_count; i++) {
+                    NodeType t = uast->block.stmts[i]->type;
+                    if (t == NODE_FUNC_DEF || t == NODE_GENERIC_FUNC || t == NODE_ASYNC_FUNC)
+                        ast_compile_stmt(mod, uast->block.stmts[i]);
+                }
+                // Then statements
+                for (int i = 0; i < uast->block.stmt_count; i++) {
+                    NodeType t = uast->block.stmts[i]->type;
+                    if (t != NODE_FUNC_DEF && t != NODE_GENERIC_FUNC && t != NODE_ASYNC_FUNC)
+                        ast_compile_stmt(mod, uast->block.stmts[i]);
+                }
+                ast_free(uast);
+            }
+
+            mod->lex = old_lex;
+            lexer_free(&ulex);
+            free(usrc);
+        use_done:
+            break;
+        }
 
         case NODE_GENERIC_FUNC: {
             // Generics: compile the inner func_def (types are erased at runtime)

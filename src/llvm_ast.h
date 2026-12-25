@@ -372,6 +372,12 @@ void ast_free(ASTNode *node);
 #include "llvm_lexer.h"
 ASTNode *seven_parse(Lexer *lex);
 
+// ---- AST optimization ----
+void ast_optimize(ASTNode *node);
+
+// ---- Borrow checker (use-after-move detection) ----
+int ast_check_ownership(ASTNode *node);
+
 // ---- AST pretty printer (debug) ----
 void ast_print(ASTNode *node, int indent);
 

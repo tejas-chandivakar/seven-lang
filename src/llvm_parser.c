@@ -92,9 +92,13 @@ static int match(Parser *p, SevenTokenType t) {
 
 static Token *expect(Parser *p, SevenTokenType t) {
     if (check(p, t)) return advance(p);
-    fprintf(stderr, "%s:%d: parse error: expected %s, got %s\n",
-        p->lex->filename, peek(p)->line,
-        token_type_name(t), token_type_name(peek(p)->type));
+    Token *bad = peek(p);
+    fprintf(stderr, "%s:%d:%d: error: expected %s, got %s",
+        p->lex->filename, bad->line, bad->col,
+        token_type_name(t), token_type_name(bad->type));
+    if (bad->value && bad->value[0])
+        fprintf(stderr, " '%s'", bad->value);
+    fprintf(stderr, "\n");
     p->had_error = 1;
     return peek(p);
 }
@@ -321,8 +325,10 @@ static ASTNode *parse_primary(Parser *p) {
                 n->str_val = strdup(t->value);
                 return n;
             }
-            fprintf(stderr, "%s:%d: parse error: unexpected token %s\n",
-                p->lex->filename, t->line, token_type_name(t->type));
+            fprintf(stderr, "%s:%d:%d: error: unexpected token %s",
+                p->lex->filename, t->line, t->col, token_type_name(t->type));
+            if (t->value && t->value[0]) fprintf(stderr, " '%s'", t->value);
+            fprintf(stderr, "\n");
             p->had_error = 1;
             advance(p);
             return ast_new(NODE_NONE_LIT, t->line);
@@ -1027,6 +1033,289 @@ ASTNode *seven_parse(Lexer *lex) {
         skip_newlines(&p);
     }
     return program;
+}
+
+// ---- AST optimization: constant folding + dead code elimination ----
+
+static ASTNode *ast_fold(ASTNode *node) {
+    if (!node) return node;
+
+    switch (node->type) {
+    case NODE_BINARY:
+        node->binary.left = ast_fold(node->binary.left);
+        node->binary.right = ast_fold(node->binary.right);
+        // Fold int op int → int
+        if (node->binary.left && node->binary.left->type == NODE_INT_LIT &&
+            node->binary.right && node->binary.right->type == NODE_INT_LIT) {
+            int64_t l = node->binary.left->int_val;
+            int64_t r = node->binary.right->int_val;
+            int64_t result = 0;
+            int can_fold = 1;
+            switch (node->binary.op) {
+            case OP_ADD: result = l + r; break;
+            case OP_SUB: result = l - r; break;
+            case OP_MUL: result = l * r; break;
+            case OP_DIV: if (r != 0) result = l / r; else can_fold = 0; break;
+            case OP_MOD: if (r != 0) result = l % r; else can_fold = 0; break;
+            case OP_EQ: result = (l == r); break;
+            case OP_NEQ: result = (l != r); break;
+            case OP_LT: result = (l < r); break;
+            case OP_GT: result = (l > r); break;
+            case OP_LTE: result = (l <= r); break;
+            case OP_GTE: result = (l >= r); break;
+            case OP_BAND: result = l & r; break;
+            case OP_BOR: result = l | r; break;
+            case OP_BXOR: result = l ^ r; break;
+            case OP_SHL: result = l << r; break;
+            case OP_SHR: result = l >> r; break;
+            case OP_POWER: {
+                result = 1;
+                for (int64_t i = 0; i < r; i++) result *= l;
+                break;
+            }
+            default: can_fold = 0; break;
+            }
+            if (can_fold) {
+                int line = node->line;
+                ast_free(node->binary.left);
+                ast_free(node->binary.right);
+                node->type = NODE_INT_LIT;
+                node->int_val = result;
+                node->line = line;
+            }
+        }
+        break;
+    case NODE_UNARY:
+        node->unary.operand = ast_fold(node->unary.operand);
+        if (node->unary.operand && node->unary.operand->type == NODE_INT_LIT) {
+            int64_t v = node->unary.operand->int_val;
+            if (node->unary.op == UNOP_NEG) {
+                ast_free(node->unary.operand);
+                node->type = NODE_INT_LIT;
+                node->int_val = -v;
+            } else if (node->unary.op == UNOP_BNOT) {
+                ast_free(node->unary.operand);
+                node->type = NODE_INT_LIT;
+                node->int_val = ~v;
+            }
+        }
+        break;
+    case NODE_IF:
+        node->if_stmt.condition = ast_fold(node->if_stmt.condition);
+        // Dead branch elimination: if constant true/false
+        if (node->if_stmt.condition && node->if_stmt.condition->type == NODE_BOOL_LIT) {
+            if (node->if_stmt.condition->bool_val) {
+                // Always true: replace with then body
+                ASTNode *body = node->if_stmt.then_body;
+                ast_free(node->if_stmt.condition);
+                ast_free(node->if_stmt.else_body);
+                *node = *body;
+                free(body);
+                ast_fold(node);
+                return node;
+            } else {
+                // Always false: replace with else body (or nothing)
+                ASTNode *body = node->if_stmt.else_body;
+                ast_free(node->if_stmt.condition);
+                ast_free(node->if_stmt.then_body);
+                if (body) {
+                    *node = *body;
+                    free(body);
+                    ast_fold(node);
+                } else {
+                    node->type = NODE_BLOCK;
+                    node->block.stmt_count = 0;
+                }
+                return node;
+            }
+        }
+        ast_fold(node->if_stmt.then_body);
+        ast_fold(node->if_stmt.else_body);
+        break;
+    case NODE_BLOCK:
+    case NODE_PROGRAM:
+        for (int i = 0; i < node->block.stmt_count; i++)
+            node->block.stmts[i] = ast_fold(node->block.stmts[i]);
+        break;
+    case NODE_SHOW:
+    case NODE_WARN:
+    case NODE_RETURN:
+    case NODE_THROW:
+    case NODE_ERROR_STMT:
+        node->single.value = ast_fold(node->single.value);
+        break;
+    case NODE_LET:
+        node->let.init = ast_fold(node->let.init);
+        break;
+    case NODE_ASSIGN:
+        node->assign.value = ast_fold(node->assign.value);
+        break;
+    case NODE_WHILE:
+        node->while_stmt.condition = ast_fold(node->while_stmt.condition);
+        ast_fold(node->while_stmt.body);
+        break;
+    case NODE_REPEAT:
+        node->repeat_stmt.count = ast_fold(node->repeat_stmt.count);
+        ast_fold(node->repeat_stmt.body);
+        break;
+    case NODE_CALL:
+        for (int i = 0; i < node->call.arg_count; i++)
+            node->call.args[i] = ast_fold(node->call.args[i]);
+        break;
+    case NODE_FUNC_DEF:
+        ast_fold(node->func_def.body);
+        break;
+    default:
+        break;
+    }
+    return node;
+}
+
+void ast_optimize(ASTNode *node) {
+    if (!node) return;
+    ast_fold(node);
+}
+
+// ---- Borrow checker: use-after-move detection ----
+
+#define BC_MAX_VARS 256
+typedef struct {
+    char *name;
+    int moved;     // 1 if moved away
+    int line;      // line of move
+} BCVar;
+
+typedef struct {
+    BCVar vars[BC_MAX_VARS];
+    int count;
+    int errors;
+} BCContext;
+
+static BCVar *bc_find(BCContext *ctx, const char *name) {
+    for (int i = ctx->count - 1; i >= 0; i--)
+        if (strcmp(ctx->vars[i].name, name) == 0) return &ctx->vars[i];
+    return NULL;
+}
+
+static void bc_declare(BCContext *ctx, const char *name) {
+    if (ctx->count < BC_MAX_VARS) {
+        ctx->vars[ctx->count].name = strdup(name);
+        ctx->vars[ctx->count].moved = 0;
+        ctx->vars[ctx->count].line = 0;
+        ctx->count++;
+    }
+}
+
+static void bc_check_use(BCContext *ctx, const char *name, int line) {
+    BCVar *v = bc_find(ctx, name);
+    if (v && v->moved) {
+        fprintf(stderr, "ownership error at line %d: variable '%s' used after move (moved at line %d)\n",
+            line, name, v->line);
+        ctx->errors++;
+    }
+}
+
+static void bc_check_expr(BCContext *ctx, ASTNode *node);
+static void bc_check_stmt(BCContext *ctx, ASTNode *node);
+
+static void bc_check_expr(BCContext *ctx, ASTNode *node) {
+    if (!node) return;
+    switch (node->type) {
+    case NODE_IDENT:
+        bc_check_use(ctx, node->str_val, node->line);
+        break;
+    case NODE_BINARY:
+        bc_check_expr(ctx, node->binary.left);
+        bc_check_expr(ctx, node->binary.right);
+        break;
+    case NODE_UNARY:
+        bc_check_expr(ctx, node->unary.operand);
+        break;
+    case NODE_CALL:
+        for (int i = 0; i < node->call.arg_count; i++)
+            bc_check_expr(ctx, node->call.args[i]);
+        break;
+    case NODE_INDEX:
+        bc_check_expr(ctx, node->index.object);
+        bc_check_expr(ctx, node->index.index);
+        break;
+    case NODE_DOT:
+        bc_check_expr(ctx, node->dot.object);
+        break;
+    default:
+        break;
+    }
+}
+
+static void bc_check_stmt(BCContext *ctx, ASTNode *node) {
+    if (!node) return;
+    switch (node->type) {
+    case NODE_OWNERSHIP_DECL: {
+        // Check if this is a "move x" (ownership transfer) or "own x = ..." (declaration)
+        BCVar *existing = bc_find(ctx, node->ownership.name);
+        if (existing && !node->ownership.is_borrow && node->ownership.init) {
+            // "move x to y" — mark x as moved
+            existing->moved = 1;
+            existing->line = node->line;
+        }
+        if (!existing) {
+            bc_declare(ctx, node->ownership.name);
+        }
+        if (node->ownership.init) bc_check_expr(ctx, node->ownership.init);
+        break;
+    }
+    case NODE_LET:
+        bc_declare(ctx, node->let.name);
+        if (node->let.init) bc_check_expr(ctx, node->let.init);
+        break;
+    case NODE_ASSIGN:
+        // Check if target is "move x" pattern — the parser emits this as NODE_OWNERSHIP_DECL
+        if (node->assign.value) bc_check_expr(ctx, node->assign.value);
+        break;
+    case NODE_SHOW:
+    case NODE_WARN:
+    case NODE_RETURN:
+    case NODE_THROW:
+        if (node->single.value) bc_check_expr(ctx, node->single.value);
+        break;
+    case NODE_IF:
+        bc_check_expr(ctx, node->if_stmt.condition);
+        bc_check_stmt(ctx, node->if_stmt.then_body);
+        bc_check_stmt(ctx, node->if_stmt.else_body);
+        break;
+    case NODE_WHILE:
+        bc_check_expr(ctx, node->while_stmt.condition);
+        bc_check_stmt(ctx, node->while_stmt.body);
+        break;
+    case NODE_BLOCK:
+    case NODE_PROGRAM:
+        for (int i = 0; i < node->block.stmt_count; i++) {
+            ASTNode *s = node->block.stmts[i];
+            // Handle "move var" — check for use/move pattern
+            if (s && s->type == NODE_OWNERSHIP_DECL && !s->ownership.is_borrow) {
+                // "own x = expr" — mark x as owned
+                bc_check_stmt(ctx, s);
+            } else if (s && s->type == NODE_ASSIGN && s->assign.target &&
+                       s->assign.target->type == NODE_IDENT) {
+                // Check for "move" in source: if assign reads from an owned var
+                // The source expression might contain an ident that is being moved
+                bc_check_expr(ctx, s->assign.value);
+                bc_check_stmt(ctx, s);
+            } else {
+                bc_check_stmt(ctx, s);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+int ast_check_ownership(ASTNode *node) {
+    BCContext ctx = { .count = 0, .errors = 0 };
+    bc_check_stmt(&ctx, node);
+    for (int i = 0; i < ctx.count; i++) free(ctx.vars[i].name);
+    return ctx.errors;
 }
 
 // ---- AST pretty printer ----

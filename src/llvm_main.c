@@ -46,6 +46,7 @@ static void print_usage(void) {
         "Commands:\n"
         "  build <file>   Compile to native executable (LLVM)\n"
         "  run   <file>   Compile and run immediately\n"
+        "  test  [dir]    Run all .seven test files in directory\n"
         "  repl           Interactive REPL\n"
         "\n"
         "Options:\n"
@@ -255,6 +256,148 @@ static int run_repl(void) {
     return 0;
 }
 
+static int run_tests(const char *dir) {
+    printf("SEVEN Test Runner\n");
+    printf("=================\n");
+
+    char pattern[512];
+#ifdef _WIN32
+    snprintf(pattern, sizeof(pattern), "%s\\*.seven", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE hFind = FindFirstFileA(pattern, &fd);
+    if (hFind == INVALID_HANDLE_VALUE) {
+        fprintf(stderr, "No .seven files found in '%s'\n", dir);
+        return 1;
+    }
+
+    int total = 0, passed = 0, failed = 0;
+    char filepath[1024], tmp_exe[512];
+    const char *tmp = getenv("TEMP");
+    if (!tmp) tmp = ".";
+    snprintf(tmp_exe, sizeof(tmp_exe), "%s\\seven_test_run.exe", tmp);
+
+    do {
+        // Only run files starting with "test_"
+        if (strncmp(fd.cFileName, "test_", 5) != 0) continue;
+        snprintf(filepath, sizeof(filepath), "%s\\%s", dir, fd.cFileName);
+        total++;
+
+        // Compile
+        char *source = read_file(filepath);
+        if (!source) { failed++; continue; }
+
+        Lexer lex;
+        lexer_init(&lex, source, filepath);
+        lexer_tokenize(&lex);
+
+        SevenModule mod;
+        seven_codegen_init(&mod, filepath);
+        seven_codegen_set_opt(&mod, 2);
+
+        int ok = seven_codegen_compile(&mod, &lex);
+        if (!ok) {
+            printf("  FAIL  %s (compile error)\n", fd.cFileName);
+            failed++;
+            seven_codegen_free(&mod);
+            lexer_free(&lex);
+            free(source);
+            continue;
+        }
+
+        int emit_ok = seven_codegen_emit(&mod, tmp_exe, 0);
+        seven_codegen_free(&mod);
+        lexer_free(&lex);
+        free(source);
+
+        if (!emit_ok) {
+            printf("  FAIL  %s (link error)\n", fd.cFileName);
+            failed++;
+            continue;
+        }
+
+        // Run and check exit code
+        char cmd[2048];
+        snprintf(cmd, sizeof(cmd), "\"%s\" 2>&1", tmp_exe);
+        FILE *fp = _popen(cmd, "r");
+        if (!fp) { printf("  FAIL  %s (run error)\n", fd.cFileName); failed++; continue; }
+
+        char out[8192] = "";
+        int ol = 0;
+        char buf[512];
+        while (fgets(buf, sizeof(buf), fp)) {
+            int bl = (int)strlen(buf);
+            if (ol + bl < 8191) { strcat(out, buf); ol += bl; }
+        }
+        int ret = _pclose(fp);
+
+        if (ret == 0) {
+            printf("  PASS  %s\n", fd.cFileName);
+            passed++;
+        } else {
+            printf("  FAIL  %s (exit code %d)\n", fd.cFileName, ret);
+            if (out[0]) printf("        %s", out);
+            failed++;
+        }
+    } while (FindNextFileA(hFind, &fd));
+    FindClose(hFind);
+    remove(tmp_exe);
+#else
+    // POSIX: use opendir/readdir
+    #include <dirent.h>
+    DIR *d = opendir(dir);
+    if (!d) { fprintf(stderr, "Cannot open directory '%s'\n", dir); return 1; }
+    int total = 0, passed = 0, failed = 0;
+    char filepath[1024], tmp_exe[512];
+    snprintf(tmp_exe, sizeof(tmp_exe), "/tmp/seven_test_run");
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (strncmp(de->d_name, "test_", 5) != 0) continue;
+        const char *ext = strrchr(de->d_name, '.');
+        if (!ext || strcmp(ext, ".seven") != 0) continue;
+        snprintf(filepath, sizeof(filepath), "%s/%s", dir, de->d_name);
+        total++;
+
+        char *source = read_file(filepath);
+        if (!source) { failed++; continue; }
+        Lexer lex;
+        lexer_init(&lex, source, filepath);
+        lexer_tokenize(&lex);
+        SevenModule mod;
+        seven_codegen_init(&mod, filepath);
+        seven_codegen_set_opt(&mod, 2);
+        int ok = seven_codegen_compile(&mod, &lex);
+        if (!ok) {
+            printf("  FAIL  %s (compile error)\n", de->d_name);
+            failed++;
+            seven_codegen_free(&mod); lexer_free(&lex); free(source);
+            continue;
+        }
+        int emit_ok = seven_codegen_emit(&mod, tmp_exe, 0);
+        seven_codegen_free(&mod); lexer_free(&lex); free(source);
+        if (!emit_ok) { printf("  FAIL  %s (link error)\n", de->d_name); failed++; continue; }
+
+        char cmd[2048];
+        snprintf(cmd, sizeof(cmd), "'%s' 2>&1", tmp_exe);
+        FILE *fp = popen(cmd, "r");
+        if (!fp) { printf("  FAIL  %s (run error)\n", de->d_name); failed++; continue; }
+        char out[8192] = "";
+        int ol = 0;
+        char buf[512];
+        while (fgets(buf, sizeof(buf), fp)) {
+            int bl = (int)strlen(buf); if (ol+bl < 8191) { strcat(out, buf); ol += bl; }
+        }
+        int ret = pclose(fp);
+        if (ret == 0) { printf("  PASS  %s\n", de->d_name); passed++; }
+        else { printf("  FAIL  %s (exit %d)\n", de->d_name, ret); if (out[0]) printf("        %s", out); failed++; }
+    }
+    closedir(d);
+    remove(tmp_exe);
+#endif
+
+    printf("\n%d total, %d passed, %d failed\n", total, passed, failed);
+    return failed > 0 ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         print_usage();
@@ -323,6 +466,12 @@ int main(int argc, char **argv) {
     // REPL mode
     if (strcmp(argv[1], "repl") == 0) {
         return run_repl();
+    }
+
+    // Test runner
+    if (strcmp(argv[1], "test") == 0) {
+        const char *test_dir = argc > 2 ? argv[2] : "tests";
+        return run_tests(test_dir);
     }
 
     if (argc < 3) {
@@ -409,6 +558,7 @@ int main(int argc, char **argv) {
     int ok;
     if (use_ast) {
         // AST pipeline: Lexer → Parser → AST → Codegen
+        mod.lex = &lex;
         ASTNode *ast = seven_parse(&lex);
         if (!ast) {
             fprintf(stderr, "error: parsing failed\n");
@@ -417,6 +567,8 @@ int main(int argc, char **argv) {
             free(source);
             return 1;
         }
+        ast_optimize(ast);
+        ast_check_ownership(ast);
         if (dump_ast) {
             ast_print(ast, 0);
         }

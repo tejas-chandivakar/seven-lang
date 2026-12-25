@@ -1,0 +1,11 @@
+!! Test constant folding optimization
+show 2 + 3
+!! Expected: 5
+
+show 10 * 5 + 2
+!! Expected: 52
+
+show 2 ** 10
+!! Expected: 1024
+
+show "done"

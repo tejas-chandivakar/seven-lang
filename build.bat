@@ -94,7 +94,7 @@ if not exist build mkdir build
 REM ---- Compile seven.exe ----
 echo.
 echo [1/3] Compiling seven.exe...
-clang -O2 src\llvm_main.c src\llvm_lexer.c src\llvm_codegen.c -o build\seven.exe -I"%LLVM_INC%" -Isrc -I"%MSVC_INC%" -I"%UCRT_INC%" -I"%UM_INC%" -I"%SHARED_INC%" -L"%LLVM_DIR%\lib" -L"%MSVC_LIB%" -L"%UCRT_LIB%" -L"%UM_LIB%" -lLLVM-C -w
+clang -O2 src\llvm_main.c src\llvm_lexer.c src\llvm_codegen.c src\llvm_parser.c src\llvm_ast_codegen.c -o build\seven.exe -I"%LLVM_INC%" -Isrc -I"%MSVC_INC%" -I"%UCRT_INC%" -I"%UM_INC%" -I"%SHARED_INC%" -L"%LLVM_DIR%\lib" -L"%MSVC_LIB%" -L"%UCRT_LIB%" -L"%UM_LIB%" -lLLVM-C -w
 if %ERRORLEVEL% neq 0 (
     echo ERROR: Compilation failed
     exit /b 1
@@ -108,8 +108,15 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
+REM ---- Compile LSP server ----
+echo [3/4] Compiling seven-lsp.exe...
+clang -O2 src\seven_lsp.c src\llvm_lexer.c -o build\seven-lsp.exe -Isrc -I"%MSVC_INC%" -I"%UCRT_INC%" -I"%UM_INC%" -I"%SHARED_INC%" -L"%MSVC_LIB%" -L"%UCRT_LIB%" -L"%UM_LIB%" -w
+if %ERRORLEVEL% neq 0 (
+    echo WARNING: LSP compilation failed (non-critical)
+)
+
 REM ---- Verify ----
-echo [3/3] Verifying...
+echo [4/4] Verifying...
 build\seven.exe --version
 echo.
 echo   Build successful!

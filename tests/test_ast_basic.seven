@@ -1,0 +1,33 @@
+!! Test AST pipeline: basic operations
+
+set x = 10
+set y = 20
+set z = x + y
+show z
+
+set name = "SEVEN"
+show name
+
+func add(a, b)
+    return a + b
+end
+
+show add(3, 7)
+
+if z > 25
+    show "z is big"
+else
+    show "z is small"
+end
+
+set i = 0
+while i < 3
+    show i
+    set i = i + 1
+end
+
+repeat 2
+    show "hello"
+end
+
+show "ALL AST TESTS PASSED"

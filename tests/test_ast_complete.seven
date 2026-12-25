@@ -1,0 +1,93 @@
+!! AST Pipeline Complete Test
+!! Tests: each, match, try/catch, throw, lambda, method calls,
+!!        array ops, dict ops, power, index assignment
+
+!! --- Each loop ---
+set arr = [10, 20, 30]
+set total = 0
+each arr as item
+    set total = total + item
+end
+show total
+!! expect: 60
+
+!! --- Each with index ---
+set names = ["a", "b", "c"]
+each names as name, i
+    show i
+end
+!! expect: 0 1 2
+
+!! --- Match ---
+set x = 2
+match x
+    case 1
+        show "one"
+    case 2
+        show "two"
+    case 3
+        show "three"
+end
+!! expect: two
+
+!! --- Match with else ---
+set y = 99
+match y
+    case 1
+        show "one"
+    else
+        show "other"
+end
+!! expect: other
+
+!! --- Try/Catch ---
+try
+    throw "oops"
+catch e
+    show e
+end
+!! expect: oops
+
+!! --- Lambda ---
+set double = func(x) => x * 2
+show double(5)
+!! expect: 10
+
+set add = func(a, b) => a + b
+show add(3, 7)
+!! expect: 10
+
+!! --- Array method calls ---
+set nums = [3, 1, 2]
+show nums.len()
+!! expect: 3
+
+!! --- Index assignment ---
+set arr2 = [0, 0, 0]
+arr2[1] = 42
+show arr2[1]
+!! expect: 42
+
+!! --- Power operator ---
+show 2 ** 3
+!! expect: 8 (via seven_pow)
+
+!! --- Nested function ---
+func square(n)
+    return n * n
+end
+show square(6)
+!! expect: 36
+
+!! --- Break in while ---
+set i = 0
+while i < 100
+    if i == 3
+        break
+    end
+    set i = i + 1
+end
+show i
+!! expect: 3
+
+show "ALL COMPLETE TESTS PASSED"

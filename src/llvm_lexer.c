@@ -73,6 +73,8 @@ static const Keyword keywords[] = {
     {"duplicates", TOK_DUPLICATES}, {"trim", TOK_TRIM_KW}, {"exists", TOK_EXISTS},
     {"random", TOK_RANDOM}, {"type", TOK_TYPE_KW},
     {"none", TOK_NONE}, {"interface", TOK_INTERFACE},
+    {"async", TOK_ASYNC}, {"await", TOK_AWAIT},
+    {"own", TOK_OWN}, {"borrow", TOK_BORROW}, {"move", TOK_MOVE},
     {NULL, 0}
 };
 
@@ -203,7 +205,10 @@ void lexer_tokenize(Lexer *lex) {
                 if (src[i+1] == '>') { lexer_add(lex, TOK_ARROW, "->", line, col); i++; col++; }
                 else lexer_add(lex, TOK_MINUS, "-", line, col);
                 break;
-            case '*': lexer_add(lex, TOK_STAR, "*", line, col); break;
+            case '*':
+                if (src[i+1] == '*') { lexer_add(lex, TOK_STARSTAR, "**", line, col); i++; col++; }
+                else lexer_add(lex, TOK_STAR, "*", line, col);
+                break;
             case '/': lexer_add(lex, TOK_SLASH, "/", line, col); break;
             case '%': lexer_add(lex, TOK_PERCENT, "%", line, col); break;
             case '(': lexer_add(lex, TOK_LPAREN, "(", line, col); break;
@@ -217,6 +222,7 @@ void lexer_tokenize(Lexer *lex) {
             case ':': lexer_add(lex, TOK_COLON, ":", line, col); break;
             case '=':
                 if (src[i+1] == '=') { lexer_add(lex, TOK_EQ, "==", line, col); i++; col++; }
+                else if (src[i+1] == '>') { lexer_add(lex, TOK_FAT_ARROW, "=>", line, col); i++; col++; }
                 else lexer_add(lex, TOK_ASSIGN, "=", line, col);
                 break;
             case '!':
@@ -233,7 +239,10 @@ void lexer_tokenize(Lexer *lex) {
                 else lexer_add(lex, TOK_GT, ">", line, col);
                 break;
             case '&': lexer_add(lex, TOK_BAND, "&", line, col); break;
-            case '|': lexer_add(lex, TOK_BOR, "|", line, col); break;
+            case '|':
+                if (src[i+1] == '|') { lexer_add(lex, TOK_OR, "||", line, col); i++; col++; }
+                else lexer_add(lex, TOK_PIPE, "|", line, col);
+                break;
             case '^': lexer_add(lex, TOK_BXOR, "^", line, col); break;
             case '~': lexer_add(lex, TOK_BNOT, "~", line, col); break;
             default:

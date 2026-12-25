@@ -1,0 +1,95 @@
+!! Phase 20: Generics, Ownership, Async, Pipe Operator
+!! Test all new features with --ast flag
+
+!! === 1. Generics: func with type parameters ===
+func identity<T>(x)
+    return x
+end
+
+func map_val<T, U>(x, fn)
+    return fn(x)
+end
+
+show identity(42)
+!! Expected: 42
+
+set double = func(x) => x * 2
+show map_val(5, double)
+!! Expected: 10
+
+!! === 2. Pipe Operator: |> ===
+func add_ten(x)
+    return x + 10
+end
+
+func triple(x)
+    return x * 3
+end
+
+show 5 |> add_ten
+!! Expected: 15
+
+show 4 |> triple
+!! Expected: 12
+
+!! === 3. Ownership Annotations ===
+own x = 100
+show x
+!! Expected: 100
+
+borrow y = x
+show y
+!! Expected: 100
+
+!! === 4. Async/Await (annotation-level, compiles through) ===
+async func fetch_data(n)
+    return n * 10
+end
+
+set result = await fetch_data(7)
+show result
+!! Expected: 70
+
+!! === 5. Lambda + Pipe combo ===
+set square = func(n) => n * n
+show 6 |> square
+!! Expected: 36
+
+!! === 6. Generic with complex body ===
+func filter_gt<T>(arr, threshold)
+    set result = []
+    each arr as item
+        if item > threshold
+            push item into result
+        end
+    end
+    return result
+end
+
+!! === 7. Existing features still work ===
+set nums = [10, 20, 30]
+set total = 0
+each nums as n
+    set total = total + n
+end
+show total
+!! Expected: 60
+
+match 2
+    case 1
+        show "one"
+    case 2
+        show "two"
+    case 3
+        show "three"
+end
+!! Expected: two
+
+try
+    throw "test error"
+catch e
+    show e
+end
+!! Expected: test error
+
+show "ALL PHASE 20 TESTS PASSED"

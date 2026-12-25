@@ -53,6 +53,8 @@ static void print_usage(void) {
         "  -O0/-O1/-O2/-O3  Optimization level (default: -O2)\n"
         "  --emit-ir      Print LLVM IR to stdout\n"
         "  --target <t>   Target triple (e.g. wasm32, x86_64-pc-windows-msvc)\n"
+        "  --ast          Use AST-based multi-pass pipeline\n"
+        "  --dump-ast     Parse and print AST tree (implies --ast)\n"
         "  --asm          Use NASM x86-64 backend instead of LLVM\n"
         "\n");
 }
@@ -335,6 +337,8 @@ int main(int argc, char **argv) {
     int emit_ir = 0;
     int run_mode = 0;
     int opt_level = 2;
+    int use_ast = 0;
+    int dump_ast = 0;
 
     if (strcmp(cmd, "run") == 0) {
         run_mode = 1;
@@ -359,6 +363,11 @@ int main(int argc, char **argv) {
             opt_level = 2;
         } else if (strcmp(argv[i], "-O3") == 0) {
             opt_level = 3;
+        } else if (strcmp(argv[i], "--ast") == 0) {
+            use_ast = 1;
+        } else if (strcmp(argv[i], "--dump-ast") == 0) {
+            use_ast = 1;
+            dump_ast = 1;
         }
     }
 
@@ -397,7 +406,28 @@ int main(int argc, char **argv) {
     }
     seven_codegen_set_opt(&mod, opt_level);
 
-    int ok = seven_codegen_compile(&mod, &lex);
+    int ok;
+    if (use_ast) {
+        // AST pipeline: Lexer → Parser → AST → Codegen
+        ASTNode *ast = seven_parse(&lex);
+        if (!ast) {
+            fprintf(stderr, "error: parsing failed\n");
+            seven_codegen_free(&mod);
+            lexer_free(&lex);
+            free(source);
+            return 1;
+        }
+        if (dump_ast) {
+            ast_print(ast, 0);
+        }
+        int ret = seven_ast_codegen(&mod, ast);
+        ok = ret == 0 ? 1 : 0;
+        ast_free(ast);
+    } else {
+        // Single-pass pipeline (default)
+        ok = seven_codegen_compile(&mod, &lex);
+    }
+
     if (!ok) {
         fprintf(stderr, "error: compilation failed\n");
         seven_codegen_free(&mod);

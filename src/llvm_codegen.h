@@ -200,7 +200,14 @@ void seven_codegen_dump_ir(SevenModule *mod);
 // Emit object file and link to executable
 int seven_codegen_emit(SevenModule *mod, const char *output, int run_after);
 
+// Declare runtime extern functions in the LLVM module
+void declare_externals(SevenModule *mod);
+
 // Free resources
 void seven_codegen_free(SevenModule *mod);
+
+// AST pipeline (Phase 19)
+#include "llvm_ast.h"
+int seven_ast_codegen(SevenModule *mod, ASTNode *program);
 
 #endif

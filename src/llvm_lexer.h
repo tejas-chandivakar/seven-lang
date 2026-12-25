@@ -45,6 +45,7 @@ typedef enum {
     TOK_PLUS,         // +
     TOK_MINUS,        // -
     TOK_STAR,         // *
+    TOK_STARSTAR,     // **
     TOK_SLASH,        // /
     TOK_PERCENT,      // %
     TOK_LPAREN,       // (
@@ -57,6 +58,7 @@ typedef enum {
     TOK_DOT,          // .
     TOK_COLON,        // :
     TOK_ARROW,        // ->
+    TOK_FAT_ARROW,    // =>
     TOK_ASSIGN,       // =
     TOK_EQ,           // ==
     TOK_NEQ,          // !=
@@ -179,6 +181,14 @@ typedef enum {
     TOK_TYPE_KW,      // type (type of x)
     TOK_NONE,         // none (optional null value)
     TOK_INTERFACE,    // interface
+
+    // Phase 20: Generics, Ownership, Async
+    TOK_ASYNC,        // async
+    TOK_AWAIT,        // await
+    TOK_OWN,          // own (ownership annotation)
+    TOK_BORROW,       // borrow / ref annotation
+    TOK_MOVE,         // move (transfer ownership)
+    TOK_PIPE,         // |
 
     TOK_NEWLINE,      // end of statement
     TOK_EOF,          // end of input

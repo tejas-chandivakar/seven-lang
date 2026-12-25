@@ -310,7 +310,7 @@ static LLVMValueRef double_to_i64(SevenModule *mod, LLVMValueRef val) {
 }
 
 // ---- External function declarations ----
-static void declare_externals(SevenModule *mod) {
+void declare_externals(SevenModule *mod) {
     LLVMTypeRef i8ptr = LLVMPointerTypeInContext(mod->ctx, 0);
     LLVMTypeRef i32 = LLVMInt32TypeInContext(mod->ctx);
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);

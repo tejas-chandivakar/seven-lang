@@ -189,6 +189,7 @@ typedef enum {
     TOK_BORROW,       // borrow / ref annotation
     TOK_MOVE,         // move (transfer ownership)
     TOK_PIPE,         // |
+    TOK_WHEN,         // when (guard clause)
 
     TOK_NEWLINE,      // end of statement
     TOK_EOF,          // end of input

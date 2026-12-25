@@ -74,7 +74,7 @@ static const Keyword keywords[] = {
     {"random", TOK_RANDOM}, {"type", TOK_TYPE_KW},
     {"none", TOK_NONE}, {"interface", TOK_INTERFACE},
     {"async", TOK_ASYNC}, {"await", TOK_AWAIT},
-    {"own", TOK_OWN}, {"borrow", TOK_BORROW}, {"move", TOK_MOVE},
+    {"own", TOK_OWN}, {"borrow", TOK_BORROW}, {"move", TOK_MOVE}, {"when", TOK_WHEN},
     {NULL, 0}
 };
 
@@ -433,6 +433,13 @@ const char *token_type_name(SevenTokenType t) {
         case TOK_TYPE_KW: return "type";
         case TOK_NONE: return "none";
         case TOK_INTERFACE: return "interface";
+        case TOK_ASYNC: return "async";
+        case TOK_AWAIT: return "await";
+        case TOK_OWN: return "own";
+        case TOK_BORROW: return "borrow";
+        case TOK_MOVE: return "move";
+        case TOK_PIPE: return "|";
+        case TOK_WHEN: return "when";
         case TOK_NEWLINE: return "newline";
         case TOK_EOF: return "EOF";
         default: return "?";

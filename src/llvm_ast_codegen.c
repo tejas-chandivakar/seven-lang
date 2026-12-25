@@ -992,7 +992,18 @@ static void ast_compile_stmt(SevenModule *mod, ASTNode *node) {
 
                 LLVMValueRef cmp = LLVMBuildICmp(mod->builder, LLVMIntEQ,
                     match_val, case_val, "mcmp");
-                LLVMBuildCondBr(mod->builder, cmp, body_bb, next_test);
+                // Guard clause: case value when condition
+                if (node->match_stmt.case_guards[c]) {
+                    LLVMBasicBlockRef guard_bb = LLVMAppendBasicBlock(func, "guard");
+                    LLVMBuildCondBr(mod->builder, cmp, guard_bb, next_test);
+                    LLVMPositionBuilderAtEnd(mod->builder, guard_bb);
+                    LLVMValueRef guard = ast_compile_expr(mod, node->match_stmt.case_guards[c]);
+                    LLVMValueRef gcmp = LLVMBuildICmp(mod->builder, LLVMIntNE,
+                        guard, LLVMConstInt(LLVMInt64Type(), 0, 0), "gcmp");
+                    LLVMBuildCondBr(mod->builder, gcmp, body_bb, next_test);
+                } else {
+                    LLVMBuildCondBr(mod->builder, cmp, body_bb, next_test);
+                }
 
                 LLVMPositionBuilderAtEnd(mod->builder, body_bb);
                 ast_compile_block(mod, node->match_stmt.case_bodies[c]);

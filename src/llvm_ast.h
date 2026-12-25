@@ -208,8 +208,9 @@ struct ASTNode {
         // NODE_MATCH
         struct {
             ASTNode *expr;
-            ASTNode *cases[AST_MAX_CHILDREN]; // pairs of (pattern, body)
+            ASTNode *cases[AST_MAX_CHILDREN]; // patterns
             ASTNode *case_bodies[AST_MAX_CHILDREN];
+            ASTNode *case_guards[AST_MAX_CHILDREN]; // optional guard: "when condition"
             int case_count;
             ASTNode *else_body; // default case
         } match_stmt;

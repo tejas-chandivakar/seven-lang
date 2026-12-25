@@ -1,0 +1,23 @@
+!! Test match with guard clauses
+set x = 5
+
+match x
+  case 5 when x > 3
+    show "five and greater than 3"
+  end
+  case 5
+    show "just five"
+  end
+end
+
+set y = 2
+match y
+  case 2 when y > 10
+    show "should not print"
+  end
+  case 2
+    show "y is 2"
+  end
+end
+
+show "done"

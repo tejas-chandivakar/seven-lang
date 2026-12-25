@@ -47,6 +47,7 @@ static void print_usage(void) {
         "  build <file>   Compile to native executable (LLVM)\n"
         "  run   <file>   Compile and run immediately\n"
         "  test  [dir]    Run all .seven test files in directory\n"
+        "  doc   <file>   Generate documentation from source\n"
         "  repl           Interactive REPL\n"
         "\n"
         "Options:\n"
@@ -472,6 +473,73 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "test") == 0) {
         const char *test_dir = argc > 2 ? argv[2] : "tests";
         return run_tests(test_dir);
+    }
+
+    // Documentation generator
+    if (strcmp(argv[1], "doc") == 0) {
+        if (argc < 3) { fprintf(stderr, "Usage: seven doc <file.seven>\n"); return 1; }
+        char *source = read_file(argv[2]);
+        if (!source) return 1;
+        printf("# %s\n\n", argv[2]);
+        // Extract !! comments and func signatures
+        char *line_start = source;
+        char *doc_comment = NULL;
+        while (*line_start) {
+            char *line_end = strchr(line_start, '\n');
+            int len = line_end ? (int)(line_end - line_start) : (int)strlen(line_start);
+            // Strip trailing \r
+            int clean_len = len;
+            while (clean_len > 0 && (line_start[clean_len-1] == '\r' || line_start[clean_len-1] == '\n'))
+                clean_len--;
+            char buf[4096];
+            if (clean_len >= (int)sizeof(buf)) clean_len = (int)sizeof(buf) - 1;
+            memcpy(buf, line_start, clean_len);
+            buf[clean_len] = '\0';
+
+            // Skip leading whitespace
+            char *trimmed = buf;
+            while (*trimmed == ' ' || *trimmed == '\t') trimmed++;
+
+            if (strncmp(trimmed, "!!", 2) == 0) {
+                // Comment line
+                char *text = trimmed + 2;
+                while (*text == ' ') text++;
+                if (doc_comment) free(doc_comment);
+                doc_comment = strdup(text);
+            } else if (strncmp(trimmed, "func ", 5) == 0) {
+                if (doc_comment) {
+                    printf("## `%s`\n\n%s\n\n", trimmed, doc_comment);
+                    free(doc_comment);
+                    doc_comment = NULL;
+                } else {
+                    printf("## `%s`\n\n", trimmed);
+                }
+            } else if (strncmp(trimmed, "class ", 6) == 0) {
+                if (doc_comment) {
+                    printf("## `%s`\n\n%s\n\n", trimmed, doc_comment);
+                    free(doc_comment);
+                    doc_comment = NULL;
+                } else {
+                    printf("## `%s`\n\n", trimmed);
+                }
+            } else if (strncmp(trimmed, "struct ", 7) == 0 || strncmp(trimmed, "enum ", 5) == 0) {
+                if (doc_comment) {
+                    printf("## `%s`\n\n%s\n\n", trimmed, doc_comment);
+                    free(doc_comment);
+                    doc_comment = NULL;
+                } else {
+                    printf("## `%s`\n\n", trimmed);
+                }
+            } else {
+                if (doc_comment) { free(doc_comment); doc_comment = NULL; }
+            }
+
+            if (!line_end) break;
+            line_start = line_end + 1;
+        }
+        if (doc_comment) free(doc_comment);
+        free(source);
+        return 0;
     }
 
     if (argc < 3) {

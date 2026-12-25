@@ -649,8 +649,16 @@ static ASTNode *parse_match(Parser *p) {
         advance(p); // skip 'case'
         int ci = n->match_stmt.case_count;
         n->match_stmt.cases[ci] = parse_expr(p);
+        n->match_stmt.case_guards[ci] = NULL;
+        // Guard clause: case value when condition
+        if (check(p, TOK_WHEN)) {
+            advance(p);
+            n->match_stmt.case_guards[ci] = parse_expr(p);
+        }
         skip_newlines(p);
         n->match_stmt.case_bodies[ci] = parse_block(p, TOK_END, TOK_CASE);
+        // Consume 'end' if present (case body terminator)
+        if (check(p, TOK_END)) advance(p);
         n->match_stmt.case_count++;
         skip_newlines(p);
     }

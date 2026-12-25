@@ -188,7 +188,7 @@
                 <div class="flex flex-wrap items-center justify-center gap-2 mb-8 fade-in">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-seven-500/20 bg-seven-500/5 text-seven-400 text-sm">
                         <span class="w-2 h-2 rounded-full bg-seven-400 animate-pulse"></span>
-                        v1.7 — Optional Types, Result Type, 150+ Builtins
+                        v1.8 — AST Pipeline, Generics, Modules, Optimizer
                     </div>
                     <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/10 bg-white/5 text-gray-400 text-xs font-mono">
                         <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
@@ -311,6 +311,22 @@
                     </div>
                     <h3 class="text-lg font-semibold text-white mb-2">Gradual Typing</h3>
                     <p class="text-gray-400 text-sm leading-relaxed">Optional type annotations with compile-time checking. <code class="text-rose-300 font-mono text-xs">x: int = 42</code>, <code class="text-rose-300 font-mono text-xs">func add(a: int) -> int</code>. Plus <code class="text-rose-300 font-mono text-xs">struct</code>, <code class="text-rose-300 font-mono text-xs">enum</code>, and <code class="text-rose-300 font-mono text-xs">match/case</code>.</p>
+                </div>
+                <!-- Feature 8 -->
+                <div class="p-6 rounded-2xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] card-glow transition-all">
+                    <div class="w-12 h-12 rounded-xl bg-indigo-600/10 flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
+                    </div>
+                    <h3 class="text-lg font-semibold text-white mb-2">AST Multi-Pass Pipeline</h3>
+                    <p class="text-gray-400 text-sm leading-relaxed">Dual pipeline: single-pass (default) and multi-pass AST (<code class="text-indigo-300 font-mono text-xs">--ast</code>). Constant folding, dead code elimination, and ownership analysis at compile time.</p>
+                </div>
+                <!-- Feature 9 -->
+                <div class="p-6 rounded-2xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] card-glow transition-all">
+                    <div class="w-12 h-12 rounded-xl bg-teal-600/10 flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                    </div>
+                    <h3 class="text-lg font-semibold text-white mb-2">Module System + Generics</h3>
+                    <p class="text-gray-400 text-sm leading-relaxed"><code class="text-teal-300 font-mono text-xs">use "math.seven"</code> file imports. <code class="text-teal-300 font-mono text-xs">func map&lt;T&gt;(arr, fn)</code> generics. <code class="text-teal-300 font-mono text-xs">own</code>/<code class="text-teal-300 font-mono text-xs">borrow</code>/<code class="text-teal-300 font-mono text-xs">move</code> ownership, <code class="text-teal-300 font-mono text-xs">|&gt;</code> pipe operator.</p>
                 </div>
             </div>
         </div>

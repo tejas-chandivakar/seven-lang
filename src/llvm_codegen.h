@@ -145,6 +145,7 @@ typedef struct {
 
     // Mode: 0=hybrid (default), 1=natural
     int mode;
+    int debug_mode;
 
     // Classes
     ClassInfo classes[MAX_CLASSES];

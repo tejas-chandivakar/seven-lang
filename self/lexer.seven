@@ -1,0 +1,262 @@
+!! SEVEN Self-Hosting Compiler — Lexer
+!! Tokenizes SEVEN source code into token list
+!! This demonstrates SEVEN can process its own syntax
+
+!! Token types
+set TK_INT = 1
+set TK_STR = 2
+set TK_IDENT = 3
+set TK_SHOW = 10
+set TK_SET = 11
+set TK_IF = 12
+set TK_ELSE = 13
+set TK_END = 14
+set TK_WHILE = 15
+set TK_FUNC = 16
+set TK_RETURN = 17
+set TK_EACH = 18
+set TK_REPEAT = 19
+set TK_PLUS = 30
+set TK_MINUS = 31
+set TK_STAR = 32
+set TK_SLASH = 33
+set TK_EQ = 34
+set TK_NEQ = 35
+set TK_LT = 36
+set TK_GT = 37
+set TK_ASSIGN = 38
+set TK_LPAREN = 39
+set TK_RPAREN = 40
+set TK_COMMA = 41
+set TK_NL = 50
+set TK_EOF = 99
+
+!! Keyword lookup
+func is_keyword(word)
+  if word == "show"
+    return TK_SHOW
+  end
+  if word == "set"
+    return TK_SET
+  end
+  if word == "if"
+    return TK_IF
+  end
+  if word == "else"
+    return TK_ELSE
+  end
+  if word == "end"
+    return TK_END
+  end
+  if word == "while"
+    return TK_WHILE
+  end
+  if word == "func"
+    return TK_FUNC
+  end
+  if word == "return"
+    return TK_RETURN
+  end
+  if word == "each"
+    return TK_EACH
+  end
+  if word == "repeat"
+    return TK_REPEAT
+  end
+  return 0
+end
+
+!! Check if character is a digit
+func is_digit(ch)
+  if ch >= "0"
+    if ch <= "9"
+      return 1
+    end
+  end
+  return 0
+end
+
+!! Check if character is a letter or underscore
+func is_alpha(ch)
+  if ch >= "a"
+    if ch <= "z"
+      return 1
+    end
+  end
+  if ch >= "A"
+    if ch <= "Z"
+      return 1
+    end
+  end
+  if ch == "_"
+    return 1
+  end
+  return 0
+end
+
+!! Main tokenizer — takes source string, returns token count
+func tokenize(source)
+  set pos = 0
+  set tok_count = 0
+  set src_len = length(source)
+
+  while pos < src_len
+    set ch = char_at(source, pos)
+
+    !! Skip spaces and tabs
+    if ch == " "
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "\t"
+      set pos = pos + 1
+      skip this
+    end
+
+    !! Comments: !!
+    if ch == "!"
+      if pos + 1 < src_len
+        set next = char_at(source, pos + 1)
+        if next == "!"
+          while pos < src_len
+            set ch = char_at(source, pos)
+            if ch == "\n"
+              break
+            end
+            set pos = pos + 1
+          done
+          skip this
+        end
+      end
+    end
+
+    !! Newline
+    if ch == "\n"
+      set tok_count = tok_count + 1
+      show "TOKEN: NEWLINE"
+      set pos = pos + 1
+      skip this
+    end
+
+    !! Numbers
+    if is_digit(ch) == 1
+      set num = ""
+      while pos < src_len
+        set ch = char_at(source, pos)
+        if is_digit(ch) == 0
+          break
+        end
+        set num = num + ch
+        set pos = pos + 1
+      done
+      show "TOKEN: INT {num}"
+      set tok_count = tok_count + 1
+      skip this
+    end
+
+    !! Identifiers and keywords
+    if is_alpha(ch) == 1
+      set word = ""
+      while pos < src_len
+        set ch = char_at(source, pos)
+        if is_alpha(ch) == 0
+          if is_digit(ch) == 0
+            break
+          end
+        end
+        set word = word + ch
+        set pos = pos + 1
+      done
+      set kw = is_keyword(word)
+      if kw > 0
+        show "TOKEN: KEYWORD {word}"
+      else
+        show "TOKEN: IDENT {word}"
+      end
+      set tok_count = tok_count + 1
+      skip this
+    end
+
+    !! Strings
+    if ch == "\""
+      set pos = pos + 1
+      set str = ""
+      while pos < src_len
+        set ch = char_at(source, pos)
+        if ch == "\""
+          set pos = pos + 1
+          break
+        end
+        set str = str + ch
+        set pos = pos + 1
+      done
+      show "TOKEN: STRING \"{str}\""
+      set tok_count = tok_count + 1
+      skip this
+    end
+
+    !! Operators
+    if ch == "+"
+      show "TOKEN: PLUS"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "-"
+      show "TOKEN: MINUS"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "*"
+      show "TOKEN: STAR"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "/"
+      show "TOKEN: SLASH"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "("
+      show "TOKEN: LPAREN"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == ")"
+      show "TOKEN: RPAREN"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == ","
+      show "TOKEN: COMMA"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+    if ch == "="
+      show "TOKEN: ASSIGN"
+      set tok_count = tok_count + 1
+      set pos = pos + 1
+      skip this
+    end
+
+    !! Unknown character — skip
+    set pos = pos + 1
+  done
+
+  show "TOKEN: EOF"
+  set tok_count = tok_count + 1
+  return tok_count
+end
+
+!! Demo: tokenize a simple SEVEN program
+set demo = "set x = 42\nshow x + 1\n"
+show "Self-hosting lexer demo:"
+show "========================"
+set count = tokenize(demo)
+show "Total tokens: {count}"

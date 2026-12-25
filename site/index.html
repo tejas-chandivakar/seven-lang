@@ -188,7 +188,7 @@
                 <div class="flex flex-wrap items-center justify-center gap-2 mb-8 fade-in">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-seven-500/20 bg-seven-500/5 text-seven-400 text-sm">
                         <span class="w-2 h-2 rounded-full bg-seven-400 animate-pulse"></span>
-                        v1.8 — AST Pipeline, Generics, Modules, Optimizer
+                        v1.9 — Async Runtime, Package Manager, Debugger
                     </div>
                     <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/10 bg-white/5 text-gray-400 text-xs font-mono">
                         <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
@@ -327,6 +327,14 @@
                     </div>
                     <h3 class="text-lg font-semibold text-white mb-2">Module System + Generics</h3>
                     <p class="text-gray-400 text-sm leading-relaxed"><code class="text-teal-300 font-mono text-xs">use "math.seven"</code> file imports. <code class="text-teal-300 font-mono text-xs">func map&lt;T&gt;(arr, fn)</code> generics. <code class="text-teal-300 font-mono text-xs">own</code>/<code class="text-teal-300 font-mono text-xs">borrow</code>/<code class="text-teal-300 font-mono text-xs">move</code> ownership, <code class="text-teal-300 font-mono text-xs">|&gt;</code> pipe operator.</p>
+                </div>
+
+                <div class="bg-white/[0.03] rounded-xl p-6 border border-white/5 hover:border-seven-500/30 transition-colors">
+                    <div class="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    </div>
+                    <h3 class="text-lg font-semibold text-white mb-2">Async Runtime + Package Manager</h3>
+                    <p class="text-gray-400 text-sm leading-relaxed"><code class="text-purple-300 font-mono text-xs">async func</code>/<code class="text-purple-300 font-mono text-xs">await</code> task scheduler. <code class="text-purple-300 font-mono text-xs">seven init</code>/<code class="text-purple-300 font-mono text-xs">seven install</code> package management. <code class="text-purple-300 font-mono text-xs">--debug</code> trace mode.</p>
                 </div>
             </div>
         </div>

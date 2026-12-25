@@ -291,4 +291,11 @@ int64_t seven_unwrap_err(int64_t result);
 // ---- Interface checking ----
 int64_t seven_check_interface(const char *iface_name, int64_t obj);
 
+// ---- Async Runtime ----
+typedef int64_t (*seven_async_fn)(int64_t arg);
+int64_t seven_async_spawn(seven_async_fn fn, int64_t arg);
+int64_t seven_async_await(int64_t task_id);
+void seven_async_run_all(void);
+int64_t seven_async_sleep(int64_t ms);
+
 #endif

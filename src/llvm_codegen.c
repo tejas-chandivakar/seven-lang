@@ -4460,10 +4460,37 @@ static void compile_enum_def(SevenModule *mod) {
     LLVMBuildStore(mod->builder, dict_i64, v->alloca);
 }
 
+// ---- Debug trace helper ----
+static void emit_debug_trace(SevenModule *mod, const char *stmt_name) {
+    if (!mod->debug_mode) return;
+    char buf[512];
+    const char *fn = mod->lex->filename ? mod->lex->filename : "<stdin>";
+    int line = mod->lex->tokens[mod->lex->pos].line;
+    snprintf(buf, sizeof(buf), "[DEBUG] %s:%d %s\n", fn, line, stmt_name);
+    LLVMValueRef fmt = LLVMBuildGlobalStringPtr(mod->builder, buf, "dbg_fmt");
+    if (mod->fn_printf) {
+        LLVMTypeRef i8ptr = LLVMPointerType(LLVMInt8TypeInContext(mod->ctx), 0);
+        LLVMTypeRef pt = LLVMFunctionType(LLVMInt32TypeInContext(mod->ctx), &i8ptr, 1, 1);
+        LLVMBuildCall2(mod->builder, pt, mod->fn_printf, &fmt, 1, "");
+    }
+}
+
 // ---- Main statement dispatcher ----
 static void compile_statement(SevenModule *mod) {
     skip_newlines(mod);
     Token *t = lexer_peek(mod->lex);
+
+    if (mod->debug_mode) {
+        const char *names[] = {"show","if","while","repeat","each","func","extern",
+                               "class","match","struct","enum","assert","try","error",
+                               "set","return","warn","break","skip","use",NULL};
+        int types[] = {TOK_SHOW,TOK_IF,TOK_WHILE,TOK_REPEAT,TOK_EACH,TOK_FUNC,TOK_EXTERN,
+                       TOK_CLASS,TOK_MATCH,TOK_STRUCT,TOK_ENUM,TOK_ASSERT,TOK_TRY,TOK_ERRORSTMT,
+                       TOK_SET,TOK_RETURN,TOK_WARN,TOK_BREAKOUT,TOK_SKIP,TOK_USE};
+        for (int i = 0; names[i]; i++) {
+            if (t->type == types[i]) { emit_debug_trace(mod, names[i]); break; }
+        }
+    }
 
     switch (t->type) {
         case TOK_SHOW:    compile_show(mod); break;

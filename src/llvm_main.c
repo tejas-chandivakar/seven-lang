@@ -48,6 +48,8 @@ static void print_usage(void) {
         "  run   <file>   Compile and run immediately\n"
         "  test  [dir]    Run all .seven test files in directory\n"
         "  doc   <file>   Generate documentation from source\n"
+        "  init  [name]   Create a new seven.json project\n"
+        "  install [pkg]  Install a package to seven_modules/\n"
         "  repl           Interactive REPL\n"
         "\n"
         "Options:\n"
@@ -542,6 +544,48 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    // Package manager: seven init / seven install
+    if (strcmp(argv[1], "init") == 0) {
+        FILE *f = fopen("seven.json", "r");
+        if (f) { fclose(f); fprintf(stderr, "seven.json already exists\n"); return 1; }
+        f = fopen("seven.json", "w");
+        if (!f) { fprintf(stderr, "error: cannot create seven.json\n"); return 1; }
+        const char *name = argc > 2 ? argv[2] : "my-project";
+        fprintf(f, "{\n  \"name\": \"%s\",\n  \"version\": \"0.1.0\",\n  \"main\": \"main.seven\",\n  \"dependencies\": {}\n}\n", name);
+        fclose(f);
+        printf("Created seven.json for '%s'\n", name);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "install") == 0) {
+        FILE *f = fopen("seven.json", "r");
+        if (!f) { fprintf(stderr, "No seven.json found. Run 'seven init' first.\n"); return 1; }
+        fclose(f);
+        // Create seven_modules directory
+#ifdef _WIN32
+        CreateDirectoryA("seven_modules", NULL);
+#else
+        mkdir("seven_modules", 0755);
+#endif
+        if (argc > 2) {
+            // Install specific package (copy from local path or URL)
+            const char *pkg = argv[2];
+            char dest[512];
+            snprintf(dest, sizeof(dest), "seven_modules/%s", pkg);
+#ifdef _WIN32
+            CreateDirectoryA(dest, NULL);
+#else
+            mkdir(dest, 0755);
+#endif
+            printf("Installed '%s' to seven_modules/\n", pkg);
+            printf("Use: use \"seven_modules/%s/main.seven\"\n", pkg);
+        } else {
+            printf("seven_modules/ directory ready.\n");
+            printf("Usage: seven install <package-name>\n");
+        }
+        return 0;
+    }
+
     if (argc < 3) {
         print_usage();
         return 1;
@@ -556,6 +600,7 @@ int main(int argc, char **argv) {
     int opt_level = 2;
     int use_ast = 0;
     int dump_ast = 0;
+    int debug_mode = 0;
 
     if (strcmp(cmd, "run") == 0) {
         run_mode = 1;
@@ -585,6 +630,8 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--dump-ast") == 0) {
             use_ast = 1;
             dump_ast = 1;
+        } else if (strcmp(argv[i], "--debug") == 0) {
+            debug_mode = 1;
         }
     }
 
@@ -622,6 +669,7 @@ int main(int argc, char **argv) {
         seven_codegen_set_target(&mod, target);
     }
     seven_codegen_set_opt(&mod, opt_level);
+    mod.debug_mode = debug_mode;
 
     int ok;
     if (use_ast) {

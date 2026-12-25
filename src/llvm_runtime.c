@@ -2325,3 +2325,59 @@ int64_t seven_unwrap_err(int64_t result) {
     }
     return seven_dict_get(d, seven_str_new("val"));
 }
+
+// ============================================================
+// Async Runtime — cooperative task scheduler
+// ============================================================
+
+#define ASYNC_MAX_TASKS 256
+
+typedef struct {
+    seven_async_fn fn;
+    int64_t arg;
+    int64_t result;
+    int done;    // 0=pending, 1=running, 2=done
+} AsyncTask;
+
+static AsyncTask async_tasks[ASYNC_MAX_TASKS];
+static int async_task_count = 0;
+
+int64_t seven_async_spawn(seven_async_fn fn, int64_t arg) {
+    if (async_task_count >= ASYNC_MAX_TASKS) return -1;
+    int id = async_task_count++;
+    async_tasks[id].fn = fn;
+    async_tasks[id].arg = arg;
+    async_tasks[id].result = 0;
+    async_tasks[id].done = 0;
+    return id;
+}
+
+int64_t seven_async_await(int64_t task_id) {
+    if (task_id < 0 || task_id >= async_task_count) return 0;
+    AsyncTask *t = &async_tasks[task_id];
+    if (t->done < 2) {
+        t->done = 1;
+        t->result = t->fn(t->arg);
+        t->done = 2;
+    }
+    return t->result;
+}
+
+void seven_async_run_all(void) {
+    for (int i = 0; i < async_task_count; i++) {
+        if (async_tasks[i].done == 0) {
+            async_tasks[i].done = 1;
+            async_tasks[i].result = async_tasks[i].fn(async_tasks[i].arg);
+            async_tasks[i].done = 2;
+        }
+    }
+}
+
+int64_t seven_async_sleep(int64_t ms) {
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#else
+    usleep((unsigned int)(ms * 1000));
+#endif
+    return 0;
+}

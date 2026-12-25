@@ -318,6 +318,78 @@ void seven_print_nl(void) { js_print_nl(); }
 void seven_show_int(long long val) { js_print_int(val); js_print_nl(); }
 void seven_show_str(const char *s) { js_print_str(s, strlen(s)); js_print_nl(); }
 
+void seven_show_val(long long val) {
+    if (val > 100000 || val < -100000) {
+        const char *s = (const char *)(long)val;
+        if (s && s[0] >= 32 && s[0] < 127) {
+            js_print_str(s, strlen(s));
+            js_print_nl();
+            return;
+        }
+    }
+    js_print_int(val);
+    js_print_nl();
+}
+
+void seven_show_err(const char *msg) {
+    js_print_str("Error: ", 7);
+    js_print_str(msg, strlen(msg));
+    js_print_nl();
+}
+
+char *seven_val_to_str(long long val) {
+    if (val > 100000 || val < -100000) {
+        const char *s = (const char *)(long)val;
+        if (s && s[0] >= 32 && s[0] < 127) {
+            int n = strlen(s);
+            char *r = malloc(n + 1);
+            if (!r) return "";
+            memcpy(r, s, n + 1);
+            return r;
+        }
+    }
+    return seven_str_from_int(val);
+}
+
+char *seven_str_new(const char *s) {
+    int n = strlen(s);
+    char *r = malloc(n + 1);
+    if (!r) return "";
+    memcpy(r, s, n + 1);
+    return r;
+}
+
+long long seven_str_find(const char *h, const char *n) {
+    char *f = strstr(h, n);
+    return f ? (long long)(f - h) : -1;
+}
+
+long long seven_str_count(const char *s, const char *sub) {
+    int sl = strlen(sub), count = 0;
+    if (sl == 0) return 0;
+    for (const char *p = s; (p = strstr(p, sub)); p += sl) count++;
+    return count;
+}
+
+char *seven_str_pad(const char *s, long long width, const char *fill) {
+    int sl = strlen(s);
+    if (sl >= width) { char *r = malloc(sl+1); if(r) memcpy(r,s,sl+1); return r?r:""; }
+    char *r = malloc(width + 1);
+    if (!r) return "";
+    memcpy(r, s, sl);
+    char fc = fill[0] ? fill[0] : ' ';
+    for (int i = sl; i < width; i++) r[i] = fc;
+    r[width] = '\0';
+    return r;
+}
+
+long long seven_str_to_int(const char *s) {
+    long long r = 0, neg = 0;
+    if (*s == '-') { neg = 1; s++; }
+    while (*s >= '0' && *s <= '9') { r = r * 10 + (*s - '0'); s++; }
+    return neg ? -r : r;
+}
+
 // === Stubs for unavailable features ===
 long long seven_time(void) { return 0; }
 long long seven_clock_ns(void) { return 0; }

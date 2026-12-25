@@ -2327,7 +2327,7 @@ int64_t seven_unwrap_err(int64_t result) {
 }
 
 // ============================================================
-// Async Runtime — cooperative task scheduler
+// Async Runtime — threaded task scheduler
 // ============================================================
 
 #define ASYNC_MAX_TASKS 256
@@ -2336,11 +2336,34 @@ typedef struct {
     seven_async_fn fn;
     int64_t arg;
     int64_t result;
-    int done;    // 0=pending, 1=running, 2=done
+    volatile int done;  // 0=pending, 1=running, 2=done
+#ifdef _WIN32
+    HANDLE thread;
+#else
+    pthread_t thread;
+#endif
 } AsyncTask;
 
 static AsyncTask async_tasks[ASYNC_MAX_TASKS];
 static int async_task_count = 0;
+
+#ifdef _WIN32
+static DWORD WINAPI async_thread_proc(LPVOID param) {
+    AsyncTask *t = (AsyncTask *)param;
+    t->done = 1;
+    t->result = t->fn(t->arg);
+    t->done = 2;
+    return 0;
+}
+#else
+static void *async_thread_proc(void *param) {
+    AsyncTask *t = (AsyncTask *)param;
+    t->done = 1;
+    t->result = t->fn(t->arg);
+    t->done = 2;
+    return NULL;
+}
+#endif
 
 int64_t seven_async_spawn(seven_async_fn fn, int64_t arg) {
     if (async_task_count >= ASYNC_MAX_TASKS) return -1;
@@ -2349,27 +2372,47 @@ int64_t seven_async_spawn(seven_async_fn fn, int64_t arg) {
     async_tasks[id].arg = arg;
     async_tasks[id].result = 0;
     async_tasks[id].done = 0;
+    async_tasks[id].thread = 0;
+#ifdef _WIN32
+    async_tasks[id].thread = CreateThread(NULL, 0, async_thread_proc, &async_tasks[id], 0, NULL);
+#else
+    pthread_create(&async_tasks[id].thread, NULL, async_thread_proc, &async_tasks[id]);
+#endif
     return id;
 }
 
 int64_t seven_async_await(int64_t task_id) {
     if (task_id < 0 || task_id >= async_task_count) return 0;
     AsyncTask *t = &async_tasks[task_id];
-    if (t->done < 2) {
-        t->done = 1;
-        t->result = t->fn(t->arg);
-        t->done = 2;
+#ifdef _WIN32
+    if (t->thread) {
+        WaitForSingleObject(t->thread, INFINITE);
+        CloseHandle(t->thread);
+        t->thread = NULL;
     }
+#else
+    if (t->thread) {
+        pthread_join(t->thread, NULL);
+        t->thread = 0;
+    }
+#endif
     return t->result;
 }
 
 void seven_async_run_all(void) {
     for (int i = 0; i < async_task_count; i++) {
-        if (async_tasks[i].done == 0) {
-            async_tasks[i].done = 1;
-            async_tasks[i].result = async_tasks[i].fn(async_tasks[i].arg);
-            async_tasks[i].done = 2;
+#ifdef _WIN32
+        if (async_tasks[i].thread) {
+            WaitForSingleObject(async_tasks[i].thread, INFINITE);
+            CloseHandle(async_tasks[i].thread);
+            async_tasks[i].thread = NULL;
         }
+#else
+        if (async_tasks[i].thread) {
+            pthread_join(async_tasks[i].thread, NULL);
+            async_tasks[i].thread = 0;
+        }
+#endif
     }
 }
 

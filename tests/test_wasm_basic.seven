@@ -1,0 +1,3 @@
+show 42
+show 100 + 200
+show "Hello WASM!"

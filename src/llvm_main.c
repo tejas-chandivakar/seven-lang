@@ -20,6 +20,7 @@
 #endif
 #include "llvm_lexer.h"
 #include "llvm_codegen.h"
+#include "llvm_ast.h"
 
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -289,33 +290,48 @@ static int run_tests(const char *dir) {
         char *source = read_file(filepath);
         if (!source) { failed++; continue; }
 
-        Lexer lex;
-        lexer_init(&lex, source, filepath);
-        lexer_tokenize(&lex);
+        // For test_ast_* or files with 'use "' imports, use subprocess AST pipeline
+        int needs_ast = (strstr(fd.cFileName, "test_ast_") != NULL) || (strstr(source, "use \"") != NULL);
+        if (needs_ast) {
+            free(source);
+            char sub_cmd[2048];
+            char exe_path[512];
+            GetModuleFileNameA(NULL, exe_path, sizeof(exe_path));
+            snprintf(sub_cmd, sizeof(sub_cmd), "cmd /c \"\"%s\" build \"%s\" --ast -o \"%s\"\" 2>&1", exe_path, filepath, tmp_exe);
+            int sret = system(sub_cmd);
+            if (sret != 0) {
+                printf("  FAIL  %s (compile error)\n", fd.cFileName);
+                failed++;
+                continue;
+            }
+        } else {
+            Lexer lex;
+            lexer_init(&lex, source, filepath);
+            lexer_tokenize(&lex);
 
-        SevenModule mod;
-        seven_codegen_init(&mod, filepath);
-        seven_codegen_set_opt(&mod, 2);
+            SevenModule mod;
+            seven_codegen_init(&mod, filepath);
+            seven_codegen_set_opt(&mod, 2);
 
-        int ok = seven_codegen_compile(&mod, &lex);
-        if (!ok) {
-            printf("  FAIL  %s (compile error)\n", fd.cFileName);
-            failed++;
+            int ok = seven_codegen_compile(&mod, &lex);
+            if (!ok) {
+                printf("  FAIL  %s (compile error)\n", fd.cFileName);
+                failed++;
+                seven_codegen_free(&mod);
+                lexer_free(&lex);
+                free(source);
+                continue;
+            }
+
+            int emit_ok = seven_codegen_emit(&mod, tmp_exe, 0);
             seven_codegen_free(&mod);
             lexer_free(&lex);
             free(source);
-            continue;
-        }
-
-        int emit_ok = seven_codegen_emit(&mod, tmp_exe, 0);
-        seven_codegen_free(&mod);
-        lexer_free(&lex);
-        free(source);
-
-        if (!emit_ok) {
-            printf("  FAIL  %s (link error)\n", fd.cFileName);
-            failed++;
-            continue;
+            if (!emit_ok) {
+                printf("  FAIL  %s (link error)\n", fd.cFileName);
+                failed++;
+                continue;
+            }
         }
 
         // Run and check exit code
@@ -362,13 +378,30 @@ static int run_tests(const char *dir) {
 
         char *source = read_file(filepath);
         if (!source) { failed++; continue; }
+
+        int use_ast_p = 0;
+        if (strstr(de->d_name, "test_ast_") != NULL) use_ast_p = 1;
+
         Lexer lex;
         lexer_init(&lex, source, filepath);
         lexer_tokenize(&lex);
         SevenModule mod;
         seven_codegen_init(&mod, filepath);
         seven_codegen_set_opt(&mod, 2);
-        int ok = seven_codegen_compile(&mod, &lex);
+        int ok;
+        if (use_ast_p) {
+            mod.lex = &lex;
+            ASTNode *ast = seven_parse(&lex);
+            if (!ast) { ok = 0; }
+            else {
+                ast_optimize(ast);
+                int ret = seven_ast_codegen(&mod, ast);
+                ok = (ret == 0) ? 1 : 0;
+                ast_free(ast);
+            }
+        } else {
+            ok = seven_codegen_compile(&mod, &lex);
+        }
         if (!ok) {
             printf("  FAIL  %s (compile error)\n", de->d_name);
             failed++;

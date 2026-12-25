@@ -1503,7 +1503,7 @@ static LLVMValueRef compile_bitwise(SevenModule *mod) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_additive(mod);
             left = LLVMBuildAnd(mod->builder, left, right, "band");
-        } else if (t->type == TOK_BOR) {
+        } else if (t->type == TOK_BOR || t->type == TOK_PIPE) {
             lexer_next(mod->lex);
             LLVMValueRef right = compile_additive(mod);
             left = LLVMBuildOr(mod->builder, left, right, "bor");
@@ -5858,9 +5858,17 @@ int seven_codegen_emit(SevenModule *mod, const char *output, int run_after) {
 
     // Run if requested
     if (run_after) {
-        char run_cmd[512];
+        char run_cmd[1024];
 #ifdef _WIN32
-        snprintf(run_cmd, sizeof(run_cmd), "\"%s\"", output);
+        {
+            char abs_path[512];
+            if (GetFullPathNameA(output, sizeof(abs_path), abs_path, NULL) > 0) {
+                for (char *p = abs_path; *p; p++) if (*p == '/') *p = '\\';
+                snprintf(run_cmd, sizeof(run_cmd), "\"%s\"", abs_path);
+            } else {
+                snprintf(run_cmd, sizeof(run_cmd), "\"%s\"", output);
+            }
+        }
 #else
         snprintf(run_cmd, sizeof(run_cmd), "\"./%s\"", output);
 #endif

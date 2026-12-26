@@ -28,16 +28,19 @@ seven run hello.seven
 
 | Category | Features |
 |----------|----------|
-| **Compilation** | LLVM backend, native x86-64 binaries, WebAssembly target, LLVM IR output, -O0 to -O3 optimization |
-| **Type System** | Gradual typing, optional types (`int?`), `none`, Result types (`ok`/`err`), type aliases, interfaces |
-| **Data Types** | Integers, floats (IEEE 754), strings, arrays, dictionaries, structs, enums, sets |
+| **Compilation** | Dual pipeline: single-pass and multi-pass AST, LLVM backend, native x86-64 binaries, WebAssembly target, LLVM IR output, -O0 to -O3 optimization |
+| **Type System** | Gradual typing, generics (`func map<T>`), optional types (`int?`), `none`, Result types (`ok`/`err`), type aliases, interfaces |
+| **Data Types** | Integers, floats (IEEE 754), strings (interpolation: `"{name}"`), arrays, dictionaries, structs, enums, sets |
 | **OOP** | Classes with inheritance, constructors, methods, instance type tracking through returns |
-| **Control Flow** | if/else, while, for, each, match/case with pattern matching, try/catch |
-| **Functions** | First-class functions, default parameters, variadic args, return type annotations, closures |
-| **Modules** | `use` imports, C FFI (`extern`), package manager (SPM) |
+| **Control Flow** | if/elif/else, while, for, each, match/case with guards (`when`), try/catch, pipe (`\|>`) |
+| **Functions** | First-class functions, default parameters, variadic args, closures, async/await, lambdas |
+| **Modules** | `use` imports, C FFI (`extern`), package manager (`seven init` / `seven install`) |
 | **Standard Library** | 150+ built-in functions — math, string, array, dict, file I/O, JSON, OS, time, crypto, network, threading, collections |
+| **Ownership** | `own` / `borrow` / `move` semantics with borrow checker and use-after-move detection |
+| **Concurrency** | Real OS-thread async runtime (`async func`, `await`, `spawn`), mutexes |
+| **Tooling** | Test runner (`seven test`), doc generator (`seven doc`), debugger (`--debug`), LSP server, VS Code extension |
 | **Dual Syntax** | Hybrid mode (traditional) and Natural mode (English-like) |
-| **Self-hosted** | SEVEN's own compiler is written in SEVEN |
+| **Self-hosted** | Lexer, parser, and codegen written in SEVEN (x86-64 NASM target) |
 
 ---
 
@@ -77,8 +80,14 @@ build.bat
 ```bash
 seven run app.seven              # Compile and run
 seven build app.seven -o app     # Build native executable
+seven build app.seven --ast      # Use multi-pass AST pipeline
 seven build app.seven --emit-ir  # Print LLVM IR
 seven build app.seven -O3        # Maximum optimization
+seven test tests/                # Run test suite
+seven doc src/                   # Generate documentation
+seven init                       # Initialize package (seven.json)
+seven install                    # Install dependencies
+seven run app.seven --debug      # Run with debug trace
 ```
 
 ---
@@ -212,6 +221,76 @@ stop
 perform greet with "World"
 ```
 
+### Generics
+
+```
+func identity<T>(x: T) -> T
+    return x
+end
+
+func map<T>(arr, fn)
+    result = []
+    each item in arr
+        push(result, fn(item))
+    end
+    return result
+end
+```
+
+### Async / Await
+
+```
+async func fetch_data(url)
+    result = http_get(url)
+    return result
+end
+
+task = spawn fetch_data("https://api.example.com")
+data = await task
+show data
+```
+
+### Ownership
+
+```
+own x = [1, 2, 3]       !! x owns the value
+borrow y = x            !! y borrows (read-only)
+move z = x              !! ownership transfers to z
+!! x is now invalid — use-after-move detected by borrow checker
+```
+
+### String Interpolation
+
+```
+name = "SEVEN"
+version = 2
+show "Welcome to {name} v{version}!"
+```
+
+### Pipe Operator
+
+```
+result = [1, 2, 3, 4, 5]
+    |> filter(is_even)
+    |> map(double)
+    |> sum
+```
+
+### Pattern Matching with Guards
+
+```
+match score
+    case x when x >= 90
+        show "A"
+    case x when x >= 80
+        show "B"
+    case x when x >= 70
+        show "C"
+    default
+        show "F"
+end
+```
+
 ---
 
 ## Standard Library
@@ -267,9 +346,10 @@ perform greet with "World"
 
 `exec_cmd`
 
-### Threading
+### Threading / Async
 
 `mutex_new` `mutex_lock` `mutex_unlock` `mutex_free`
+`async_spawn` `async_await` `async_run_all` `async_sleep`
 
 ### File / OS
 
@@ -351,19 +431,25 @@ SEVEN compiles through LLVM with optimizations enabled by default.
 
 ## Compiler Architecture
 
+SEVEN has two compilation pipelines:
+
 ```
-Source (.seven)
-     |
-   Lexer          Token stream
-     |
-   Codegen        Direct token-to-IR (no AST)
-     |
-   LLVM IR        Optimized with -O2
-     |
-   Native         x86-64 / WebAssembly
+Default Pipeline (single-pass):       AST Pipeline (--ast):
+
+Source (.seven)                        Source (.seven)
+     |                                      |
+   Lexer                                  Lexer
+     |                                      |
+   Codegen (token → IR)                  Parser → AST
+     |                                      |
+   LLVM IR                              Optimizer (constant folding)
+     |                                      |
+   Native x86-64 / WASM               AST Codegen → LLVM IR
+                                            |
+                                       Native x86-64 / WASM
 ```
 
-The compiler is written in C and links against LLVM-C. The runtime library (`llvm_runtime.c`) provides string management, array/dict operations, and all standard library functions. An arena allocator handles string memory with 1 MB bump-alloc blocks.
+The compiler is written in C and links against LLVM-C. The runtime library (`llvm_runtime.c`) provides string management, array/dict operations, and all standard library functions. An arena allocator handles string memory with 1 MB bump-alloc blocks. The async runtime uses real OS threads (CreateThread on Windows, pthreads on POSIX).
 
 ---
 
@@ -371,13 +457,13 @@ The compiler is written in C and links against LLVM-C. The runtime library (`llv
 
 ```
 seven-lang/
-├── src/           Compiler: lexer, codegen, runtime (C + LLVM-C)
-├── self/          Self-hosted compiler (written in SEVEN)
+├── src/           Compiler: lexer, parser, AST, codegen, runtime (C + LLVM-C)
+├── self/          Self-hosted compiler (lexer + parser + codegen in SEVEN)
 ├── site/          Website and documentation
-├── tests/         Test suite (96 tests)
-├── examples/      Example programs (17 examples)
+├── tests/         Test suite (110 tests, 105 passing)
+├── examples/      Example programs
 ├── installer/     Windows installer (Inno Setup)
-├── editor/        VS Code syntax highlighting extension
+├── editor/        VS Code syntax highlighting + LSP extension
 ├── docs/          Language specification
 ├── tools/         Build tools and package manager
 └── .github/       CI/CD workflows

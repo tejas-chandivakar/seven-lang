@@ -173,7 +173,8 @@ static LLVMValueRef ast_compile_expr(SevenModule *mod, ASTNode *node) {
             LLVMValueRef left = ast_compile_expr(mod, node->binary.left);
             LLVMValueRef right = ast_compile_expr(mod, node->binary.right);
             switch (node->binary.op) {
-                case OP_ADD: return LLVMBuildAdd(mod->builder, left, right, "add");
+                case OP_ADD: return call_rt2(mod, "seven_smart_add", left, right,
+                    LLVMInt64Type(), LLVMInt64Type(), LLVMInt64Type(), "add");
                 case OP_SUB: return LLVMBuildSub(mod->builder, left, right, "sub");
                 case OP_MUL: return LLVMBuildMul(mod->builder, left, right, "mul");
                 case OP_DIV: return LLVMBuildSDiv(mod->builder, left, right, "div");

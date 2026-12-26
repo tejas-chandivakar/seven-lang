@@ -885,6 +885,45 @@ void seven_show_val(int64_t val) {
     printf("%" PRId64 "\n", val);
 }
 
+// ---- Smart add: string concat if both args look like strings, else int add ----
+static int is_string_heuristic(int64_t val) {
+    if (val <= 0x10000 || val >= (int64_t)0x7FFFFFFFFFFF) return 0;
+#ifdef _WIN32
+    if (IsBadReadPtr((void*)(uintptr_t)val, 1)) return 0;
+#endif
+    const char *s = (const char *)(uintptr_t)val;
+    for (int i = 0; i < 4 && s[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') return 0;
+    }
+    return s[0] != '\0';
+}
+
+int64_t seven_smart_add(int64_t a, int64_t b) {
+    if (is_string_heuristic(a) || is_string_heuristic(b)) {
+        const char *sa = is_string_heuristic(a) ? (const char*)(uintptr_t)a : "";
+        const char *sb = is_string_heuristic(b) ? (const char*)(uintptr_t)b : "";
+        char *r;
+        if (!is_string_heuristic(a)) {
+            char buf[32]; snprintf(buf, sizeof(buf), "%" PRId64, a);
+            sa = buf;
+            size_t la = strlen(sa), lb = strlen(sb);
+            r = malloc(la + lb + 1);
+            memcpy(r, sa, la); memcpy(r + la, sb, lb); r[la+lb] = '\0';
+        } else if (!is_string_heuristic(b)) {
+            char buf[32]; snprintf(buf, sizeof(buf), "%" PRId64, b);
+            sb = buf;
+            size_t la = strlen(sa), lb = strlen(sb);
+            r = malloc(la + lb + 1);
+            memcpy(r, sa, la); memcpy(r + la, sb, lb); r[la+lb] = '\0';
+        } else {
+            r = seven_str_concat(sa, sb);
+        }
+        return (int64_t)(uintptr_t)r;
+    }
+    return a + b;
+}
+
 // ---- Dynamic value length ----
 // Heuristic: determine if value is array/dict/string and return length
 int64_t seven_val_len(int64_t val) {

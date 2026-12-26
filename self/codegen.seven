@@ -1,0 +1,495 @@
+!! SEVEN Self-Hosting Compiler — AST Codegen
+!! Takes AST from parser.seven and generates x86-64 NASM assembly
+!! Completes the self-hosting pipeline: source -> lexer -> parser -> codegen -> asm
+
+!! Node types (must match parser.seven)
+set ND_PROGRAM = 1
+set ND_INT = 2
+set ND_STR = 3
+set ND_IDENT = 4
+set ND_BINARY = 5
+set ND_UNARY = 6
+set ND_CALL = 7
+set ND_ASSIGN = 8
+set ND_SHOW = 9
+set ND_IF = 10
+set ND_WHILE = 11
+set ND_REPEAT = 12
+set ND_FUNC = 13
+set ND_RETURN = 14
+set ND_BLOCK = 15
+set ND_ERR = 16
+set ND_INDEX = 17
+set ND_BOOL = 18
+
+!! Codegen state
+gen_code = ""
+gen_data = ""
+gen_bss = ""
+gen_scount = 0
+gen_lcount = 0
+gen_vars = []
+
+func gen_emit(s)
+  gen_code = gen_code + s
+end
+
+func gen_emit_data(s)
+  gen_data = gen_data + s
+end
+
+func gen_emit_bss(s)
+  gen_bss = gen_bss + s
+end
+
+func gen_label()
+  gen_lcount = gen_lcount + 1
+  return "_L" + str(gen_lcount)
+end
+
+func gen_string(text)
+  id = gen_scount
+  gen_scount = gen_scount + 1
+  label = "_s" + str(id)
+  gen_emit_data("    " + label + " db " + chr(34) + text + chr(34) + ", 0" + chr(10))
+  gen_emit_data("    " + label + "_len equ " + str(len(text)) + chr(10))
+  return label
+end
+
+func gen_var(vname)
+  i = 0
+  while i < len(gen_vars)
+    if gen_vars[i] is vname
+      return
+    end
+    i = i + 1
+  end
+  push(gen_vars, vname)
+  gen_emit_bss("    _v_" + vname + " resq 1" + chr(10))
+end
+
+!! ---- Expression codegen ----
+
+func gen_expr(node)
+  ntype = node[0]
+
+  if ntype == ND_INT
+    gen_emit("    mov rax, " + node[1] + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_STR
+    label = gen_string(node[1])
+    gen_emit("    mov rax, " + label + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_BOOL
+    gen_emit("    mov rax, " + str(node[1]) + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_IDENT
+    gen_var(node[1])
+    gen_emit("    mov rax, [_v_" + node[1] + "]" + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_UNARY
+    op = node[1]
+    gen_expr(node[2])
+    if op is "-"
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    neg rax" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "not"
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, 0" + chr(10))
+      gen_emit("    sete al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    end
+    return
+  end
+
+  if ntype == ND_BINARY
+    op = node[1]
+    gen_expr(node[2])
+    gen_expr(node[3])
+
+    if op is "+"
+      !! Runtime string/int add
+      lbl_int = gen_label()
+      lbl_done = gen_label()
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, 0x400000" + chr(10))
+      gen_emit("    jb " + lbl_int + chr(10))
+      gen_emit("    cmp rbx, 0x400000" + chr(10))
+      gen_emit("    jb " + lbl_int + chr(10))
+      gen_emit("    mov rdi, rax" + chr(10))
+      gen_emit("    mov rsi, rbx" + chr(10))
+      gen_emit("    call rt_str_concat" + chr(10))
+      gen_emit("    jmp " + lbl_done + chr(10))
+      gen_emit(lbl_int + ":" + chr(10))
+      gen_emit("    add rax, rbx" + chr(10))
+      gen_emit(lbl_done + ":" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "-"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    sub rax, rbx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "*"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    imul rax, rbx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "/"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cqo" + chr(10))
+      gen_emit("    idiv rbx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "%"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cqo" + chr(10))
+      gen_emit("    idiv rbx" + chr(10))
+      gen_emit("    mov rax, rdx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "=="
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    sete al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "!="
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    setne al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "<"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    setl al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is ">"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    setg al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "<="
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    setle al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is ">="
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    cmp rax, rbx" + chr(10))
+      gen_emit("    setge al" + chr(10))
+      gen_emit("    movzx eax, al" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "is"
+      gen_emit("    pop rsi" + chr(10))
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_str_eq" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "and"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    and rax, rbx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    elif op is "or"
+      gen_emit("    pop rbx" + chr(10))
+      gen_emit("    pop rax" + chr(10))
+      gen_emit("    or rax, rbx" + chr(10))
+      gen_emit("    push rax" + chr(10))
+    end
+    return
+  end
+
+  if ntype == ND_CALL
+    fname = node[1]
+    args = node[2]
+    regs = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+
+    !! Built-in single-arg functions
+    if fname is "len" and len(args) == 1
+      gen_expr(args[0])
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_len" + chr(10))
+      gen_emit("    push rax" + chr(10))
+      return
+    end
+    if fname is "str" and len(args) == 1
+      gen_expr(args[0])
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_int_to_str" + chr(10))
+      gen_emit("    push rax" + chr(10))
+      return
+    end
+    if fname is "ord" and len(args) == 1
+      gen_expr(args[0])
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_ord" + chr(10))
+      gen_emit("    push rax" + chr(10))
+      return
+    end
+    if fname is "chr" and len(args) == 1
+      gen_expr(args[0])
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_chr" + chr(10))
+      gen_emit("    push rax" + chr(10))
+      return
+    end
+
+    !! General function call: push args, pop into registers, call
+    ac = len(args)
+    i = 0
+    while i < ac
+      gen_expr(args[i])
+      i = i + 1
+    end
+
+    !! Pop into calling convention registers (reverse)
+    j = ac - 1
+    while j >= 0 and j < 6
+      gen_emit("    pop " + regs[j] + chr(10))
+      j = j - 1
+    end
+
+    gen_emit("    call _f_" + fname + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_INDEX
+    gen_var(node[1])
+    gen_emit("    mov rdi, [_v_" + node[1] + "]" + chr(10))
+    gen_emit("    push rdi" + chr(10))
+    gen_expr(node[2])
+    gen_emit("    pop rsi" + chr(10))
+    gen_emit("    pop rdi" + chr(10))
+    gen_emit("    call rt_subscript" + chr(10))
+    gen_emit("    push rax" + chr(10))
+    return
+  end
+
+  !! Fallback
+  gen_emit("    xor rax, rax" + chr(10))
+  gen_emit("    push rax" + chr(10))
+end
+
+!! ---- Statement codegen ----
+
+func gen_block(stmts)
+  i = 0
+  while i < len(stmts)
+    gen_stmt(stmts[i])
+    i = i + 1
+  end
+end
+
+func gen_stmt(node)
+  ntype = node[0]
+
+  if ntype == ND_SHOW
+    exprs = node[1]
+    i = 0
+    while i < len(exprs)
+      if i > 0
+        gen_emit("    call rt_print_space" + chr(10))
+      end
+      gen_expr(exprs[i])
+      gen_emit("    pop rdi" + chr(10))
+      gen_emit("    call rt_print_val" + chr(10))
+      i = i + 1
+    end
+    gen_emit("    call rt_print_newline" + chr(10))
+    return
+  end
+
+  if ntype == ND_ERR
+    gen_expr(node[1])
+    gen_emit("    pop rdi" + chr(10))
+    gen_emit("    call rt_print_str_err" + chr(10))
+    gen_emit("    mov rax, 60" + chr(10))
+    gen_emit("    mov rdi, 1" + chr(10))
+    gen_emit("    syscall" + chr(10))
+    return
+  end
+
+  if ntype == ND_ASSIGN
+    vname = node[1]
+    gen_var(vname)
+    gen_expr(node[2])
+    gen_emit("    pop rax" + chr(10))
+    gen_emit("    mov [_v_" + vname + "], rax" + chr(10))
+    return
+  end
+
+  if ntype == ND_IF
+    lbl_else = gen_label()
+    lbl_end = gen_label()
+
+    gen_expr(node[1])
+    gen_emit("    pop rax" + chr(10))
+    gen_emit("    cmp rax, 0" + chr(10))
+    gen_emit("    je " + lbl_else + chr(10))
+
+    gen_block(node[2])
+
+    if len(node[3]) > 0
+      gen_emit("    jmp " + lbl_end + chr(10))
+      gen_emit(lbl_else + ":" + chr(10))
+      gen_block(node[3])
+      gen_emit(lbl_end + ":" + chr(10))
+    else
+      gen_emit(lbl_else + ":" + chr(10))
+    end
+    return
+  end
+
+  if ntype == ND_WHILE
+    lbl_top = gen_label()
+    lbl_end = gen_label()
+
+    gen_emit(lbl_top + ":" + chr(10))
+    gen_expr(node[1])
+    gen_emit("    pop rax" + chr(10))
+    gen_emit("    cmp rax, 0" + chr(10))
+    gen_emit("    je " + lbl_end + chr(10))
+
+    gen_block(node[2])
+
+    gen_emit("    jmp " + lbl_top + chr(10))
+    gen_emit(lbl_end + ":" + chr(10))
+    return
+  end
+
+  if ntype == ND_REPEAT
+    lbl_top = gen_label()
+    lbl_end = gen_label()
+
+    gen_expr(node[1])
+    gen_emit("    pop rcx" + chr(10))
+    gen_emit("    push rcx" + chr(10))
+    gen_emit(lbl_top + ":" + chr(10))
+    gen_emit("    pop rcx" + chr(10))
+    gen_emit("    cmp rcx, 0" + chr(10))
+    gen_emit("    jle " + lbl_end + chr(10))
+    gen_emit("    dec rcx" + chr(10))
+    gen_emit("    push rcx" + chr(10))
+
+    gen_block(node[2])
+
+    gen_emit("    jmp " + lbl_top + chr(10))
+    gen_emit(lbl_end + ":" + chr(10))
+    gen_emit("    pop rcx" + chr(10))
+    return
+  end
+
+  if ntype == ND_FUNC
+    fname = node[1]
+    params = node[2]
+    body = node[3]
+    regs = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+
+    lbl_skip = gen_label()
+    gen_emit("    jmp " + lbl_skip + chr(10))
+    gen_emit("_f_" + fname + ":" + chr(10))
+    gen_emit("    push rbp" + chr(10))
+    gen_emit("    mov rbp, rsp" + chr(10))
+
+    i = 0
+    while i < len(params)
+      gen_var(params[i])
+      gen_emit("    mov [_v_" + params[i] + "], " + regs[i] + chr(10))
+      i = i + 1
+    end
+
+    gen_block(body)
+
+    gen_emit("    xor rax, rax" + chr(10))
+    gen_emit("    pop rbp" + chr(10))
+    gen_emit("    ret" + chr(10))
+    gen_emit(lbl_skip + ":" + chr(10))
+    return
+  end
+
+  if ntype == ND_RETURN
+    gen_expr(node[1])
+    gen_emit("    pop rax" + chr(10))
+    gen_emit("    pop rbp" + chr(10))
+    gen_emit("    ret" + chr(10))
+    return
+  end
+
+  if ntype == ND_CALL
+    gen_expr(node)
+    gen_emit("    pop rax" + chr(10))
+    return
+  end
+end
+
+!! ---- Full assembly generation ----
+func generate_asm(ast)
+  gen_code = ""
+  gen_data = ""
+  gen_bss = ""
+  gen_scount = 0
+  gen_lcount = 0
+  gen_vars = []
+
+  stmts = ast[1]
+  gen_block(stmts)
+
+  nl = chr(10)
+  header = "; Generated by SEVEN Self-Hosted Compiler v0.2 (AST)" + nl
+  header = header + "; x86-64 NASM (Linux ELF64)" + nl + nl
+
+  externs = "extern rt_init, rt_alloc, rt_exit" + nl
+  externs = externs + "extern rt_print_str, rt_print_int, rt_print_newline" + nl
+  externs = externs + "extern rt_print_space, rt_print_val" + nl
+  externs = externs + "extern rt_str_to_int, rt_str_len, rt_str_concat" + nl
+  externs = externs + "extern rt_int_to_str, rt_str_eq, rt_str_copy" + nl
+  externs = externs + "extern rt_print_str_err" + nl
+  externs = externs + "extern rt_arr_new, rt_arr_push, rt_arr_pop" + nl
+  externs = externs + "extern rt_arr_get, rt_arr_set, rt_arr_len" + nl
+  externs = externs + "extern rt_len, rt_type, rt_subscript" + nl
+  externs = externs + "extern rt_ord, rt_chr, rt_substr" + nl + nl
+
+  full = header + externs
+  full = full + "section .text" + nl
+  full = full + "    global _start" + nl + nl
+  full = full + "_start:" + nl
+  full = full + "    call rt_init" + nl
+  full = full + gen_code
+  full = full + nl + "    ; exit(0)" + nl
+  full = full + "    mov rax, 60" + nl
+  full = full + "    xor rdi, rdi" + nl
+  full = full + "    syscall" + nl + nl
+  full = full + "section .data" + nl
+  full = full + "    _nl db 10" + nl
+  full = full + gen_data + nl
+  full = full + "section .bss" + nl
+  full = full + "    __err resq 1" + nl
+  full = full + gen_bss
+
+  return full
+end

@@ -1,0 +1,616 @@
+!! SEVEN Self-Hosting Compiler — Parser
+!! Builds an AST from token list produced by lexer (compiler.seven)
+!! Each AST node is an array: [type, ...fields]
+
+!! Node types
+set ND_PROGRAM = 1
+set ND_INT = 2
+set ND_STR = 3
+set ND_IDENT = 4
+set ND_BINARY = 5
+set ND_UNARY = 6
+set ND_CALL = 7
+set ND_ASSIGN = 8
+set ND_SHOW = 9
+set ND_IF = 10
+set ND_WHILE = 11
+set ND_REPEAT = 12
+set ND_FUNC = 13
+set ND_RETURN = 14
+set ND_BLOCK = 15
+set ND_ERR = 16
+set ND_INDEX = 17
+set ND_BOOL = 18
+
+!! Token type aliases (must match compiler.seven)
+set TK_EOF = 0
+set TK_IDENT = 1
+set TK_INT = 2
+set TK_STR = 4
+set TK_KW = 5
+set TK_OP = 6
+set TK_PUNCT = 7
+set TK_NL = 8
+
+!! Operator subtypes
+set OP_PLUS = 1
+set OP_MINUS = 2
+set OP_STAR = 3
+set OP_SLASH = 4
+set OP_PERCENT = 5
+set OP_EQ = 8
+set OP_NEQ = 9
+set OP_LT = 10
+set OP_GT = 11
+set OP_LTE = 12
+set OP_GTE = 13
+set OP_ASSIGN = 14
+
+!! Punct subtypes
+set PN_LPAREN = 1
+set PN_RPAREN = 2
+set PN_LBRACKET = 3
+set PN_RBRACKET = 4
+set PN_COMMA = 5
+
+!! Parser state
+p_toks = []
+p_pos = 0
+
+func p_cur()
+  return p_toks[p_pos]
+end
+
+func p_type()
+  tok = p_cur()
+  return tok[0]
+end
+
+func p_sub()
+  tok = p_cur()
+  return tok[1]
+end
+
+func p_text()
+  tok = p_cur()
+  return tok[3]
+end
+
+func p_line()
+  tok = p_cur()
+  return tok[2]
+end
+
+func p_advance()
+  p_pos = p_pos + 1
+end
+
+func p_skip_nl()
+  while p_type() == TK_NL
+    p_advance()
+  end
+end
+
+func p_expect_kw(word)
+  if p_type() == TK_KW and p_text() is word
+    p_advance()
+    return 1
+  end
+  show "Parse error line {p_line()}: expected '{word}'"
+  return 0
+end
+
+!! ---- Expression parsing (recursive descent) ----
+
+func parse_expr()
+  return parse_or()
+end
+
+func parse_or()
+  left = parse_and()
+  while p_type() == TK_KW and p_text() is "or"
+    p_advance()
+    right = parse_and()
+    node = [ND_BINARY, "or", left, right]
+    left = node
+  end
+  return left
+end
+
+func parse_and()
+  left = parse_compare()
+  while p_type() == TK_KW and p_text() is "and"
+    p_advance()
+    right = parse_compare()
+    node = [ND_BINARY, "and", left, right]
+    left = node
+  end
+  return left
+end
+
+func parse_compare()
+  left = parse_add()
+
+  if p_type() == TK_OP
+    sub = p_sub()
+    if sub == OP_EQ or sub == OP_NEQ or sub == OP_LT or sub == OP_GT or sub == OP_LTE or sub == OP_GTE
+      op_text = p_text()
+      p_advance()
+      right = parse_add()
+      left = [ND_BINARY, op_text, left, right]
+    end
+  end
+
+  if p_type() == TK_KW and p_text() is "is"
+    p_advance()
+    right = parse_add()
+    left = [ND_BINARY, "is", left, right]
+  end
+
+  return left
+end
+
+func parse_add()
+  left = parse_mul()
+
+  cont = 1
+  while cont == 1
+    if p_type() == TK_OP and p_sub() == OP_PLUS
+      p_advance()
+      right = parse_mul()
+      left = [ND_BINARY, "+", left, right]
+    elif p_type() == TK_OP and p_sub() == OP_MINUS
+      p_advance()
+      right = parse_mul()
+      left = [ND_BINARY, "-", left, right]
+    else
+      cont = 0
+    end
+  end
+  return left
+end
+
+func parse_mul()
+  left = parse_unary()
+
+  cont = 1
+  while cont == 1
+    if p_type() == TK_OP and p_sub() == OP_STAR
+      p_advance()
+      right = parse_unary()
+      left = [ND_BINARY, "*", left, right]
+    elif p_type() == TK_OP and p_sub() == OP_SLASH
+      p_advance()
+      right = parse_unary()
+      left = [ND_BINARY, "/", left, right]
+    elif p_type() == TK_OP and p_sub() == OP_PERCENT
+      p_advance()
+      right = parse_unary()
+      left = [ND_BINARY, "%", left, right]
+    else
+      cont = 0
+    end
+  end
+  return left
+end
+
+func parse_unary()
+  if p_type() == TK_OP and p_sub() == OP_MINUS
+    p_advance()
+    operand = parse_primary()
+    return [ND_UNARY, "-", operand]
+  end
+  if p_type() == TK_KW and p_text() is "not"
+    p_advance()
+    operand = parse_compare()
+    return [ND_UNARY, "not", operand]
+  end
+  return parse_primary()
+end
+
+func parse_primary()
+  !! Integer literal
+  if p_type() == TK_INT
+    val = p_text()
+    p_advance()
+    return [ND_INT, val]
+  end
+
+  !! String literal
+  if p_type() == TK_STR
+    val = p_text()
+    p_advance()
+    return [ND_STR, val]
+  end
+
+  !! Boolean / null
+  if p_type() == TK_KW
+    w = p_text()
+    if w is "true"
+      p_advance()
+      return [ND_BOOL, 1]
+    end
+    if w is "false"
+      p_advance()
+      return [ND_BOOL, 0]
+    end
+    if w is "null"
+      p_advance()
+      return [ND_BOOL, 0]
+    end
+  end
+
+  !! Parenthesized expression
+  if p_type() == TK_PUNCT and p_sub() == PN_LPAREN
+    p_advance()
+    node = parse_expr()
+    if p_type() == TK_PUNCT and p_sub() == PN_RPAREN
+      p_advance()
+    end
+    return node
+  end
+
+  !! Identifier (variable or function call)
+  if p_type() == TK_IDENT
+    name = p_text()
+    p_advance()
+
+    !! Function call
+    if p_type() == TK_PUNCT and p_sub() == PN_LPAREN
+      p_advance()
+      args = []
+      if p_type() != TK_PUNCT or p_sub() != PN_RPAREN
+        push(args, parse_expr())
+        while p_type() == TK_PUNCT and p_sub() == PN_COMMA
+          p_advance()
+          push(args, parse_expr())
+        end
+      end
+      if p_type() == TK_PUNCT and p_sub() == PN_RPAREN
+        p_advance()
+      end
+      return [ND_CALL, name, args]
+    end
+
+    !! Array subscript
+    if p_type() == TK_PUNCT and p_sub() == PN_LBRACKET
+      p_advance()
+      index = parse_expr()
+      if p_type() == TK_PUNCT and p_sub() == PN_RBRACKET
+        p_advance()
+      end
+      return [ND_INDEX, name, index]
+    end
+
+    return [ND_IDENT, name]
+  end
+
+  !! Fallback
+  p_advance()
+  return [ND_INT, "0"]
+end
+
+!! ---- Statement parsing ----
+
+func parse_block_until_end()
+  stmts = []
+  p_skip_nl()
+  while p_type() != TK_EOF
+    if p_type() == TK_KW
+      w = p_text()
+      if w is "end" or w is "elif" or w is "else"
+        return stmts
+      end
+    end
+    push(stmts, parse_stmt())
+    p_skip_nl()
+  end
+  return stmts
+end
+
+func parse_stmt()
+  p_skip_nl()
+
+  if p_type() == TK_EOF
+    return [ND_INT, "0"]
+  end
+
+  !! show statement
+  if p_type() == TK_KW and p_text() is "show"
+    p_advance()
+    exprs = []
+    push(exprs, parse_expr())
+    while p_type() == TK_PUNCT and p_sub() == PN_COMMA
+      p_advance()
+      push(exprs, parse_expr())
+    end
+    return [ND_SHOW, exprs]
+  end
+
+  !! err statement
+  if p_type() == TK_KW and p_text() is "err"
+    p_advance()
+    return [ND_ERR, parse_expr()]
+  end
+
+  !! if statement
+  if p_type() == TK_KW and p_text() is "if"
+    return parse_if()
+  end
+
+  !! while statement
+  if p_type() == TK_KW and p_text() is "while"
+    p_advance()
+    cond = parse_expr()
+    body = parse_block_until_end()
+    p_expect_kw("end")
+    return [ND_WHILE, cond, body]
+  end
+
+  !! repeat statement
+  if p_type() == TK_KW and p_text() is "repeat"
+    p_advance()
+    count = parse_expr()
+    if p_type() == TK_KW and p_text() is "times"
+      p_advance()
+    end
+    body = parse_block_until_end()
+    p_expect_kw("end")
+    return [ND_REPEAT, count, body]
+  end
+
+  !! func definition
+  if p_type() == TK_KW and p_text() is "func"
+    return parse_func_def()
+  end
+
+  !! return statement
+  if p_type() == TK_KW and p_text() is "return"
+    p_advance()
+    if p_type() == TK_NL or p_type() == TK_EOF
+      return [ND_RETURN, [ND_INT, "0"]]
+    end
+    return [ND_RETURN, parse_expr()]
+  end
+
+  !! Identifier: assignment or expression
+  if p_type() == TK_IDENT
+    name = p_text()
+    p_advance()
+
+    !! Assignment: name = expr
+    if p_type() == TK_OP and p_sub() == OP_ASSIGN
+      p_advance()
+      return [ND_ASSIGN, name, parse_expr()]
+    end
+
+    !! Function call as statement
+    if p_type() == TK_PUNCT and p_sub() == PN_LPAREN
+      p_advance()
+      args = []
+      if p_type() != TK_PUNCT or p_sub() != PN_RPAREN
+        push(args, parse_expr())
+        while p_type() == TK_PUNCT and p_sub() == PN_COMMA
+          p_advance()
+          push(args, parse_expr())
+        end
+      end
+      if p_type() == TK_PUNCT and p_sub() == PN_RPAREN
+        p_advance()
+      end
+      return [ND_CALL, name, args]
+    end
+
+    !! Subscript assignment: name[idx] = expr
+    if p_type() == TK_PUNCT and p_sub() == PN_LBRACKET
+      p_advance()
+      idx = parse_expr()
+      if p_type() == TK_PUNCT and p_sub() == PN_RBRACKET
+        p_advance()
+      end
+      if p_type() == TK_OP and p_sub() == OP_ASSIGN
+        p_advance()
+        return [ND_ASSIGN, name, parse_expr(), idx]
+      end
+      return [ND_INDEX, name, idx]
+    end
+
+    return [ND_IDENT, name]
+  end
+
+  !! Skip unknown
+  p_advance()
+  return [ND_INT, "0"]
+end
+
+func parse_if()
+  p_advance()
+  cond = parse_expr()
+  then_body = parse_block_until_end()
+
+  else_body = []
+  if p_type() == TK_KW and p_text() is "elif"
+    push(else_body, parse_if())
+  elif p_type() == TK_KW and p_text() is "else"
+    p_advance()
+    else_body = parse_block_until_end()
+    p_expect_kw("end")
+  else
+    p_expect_kw("end")
+  end
+
+  return [ND_IF, cond, then_body, else_body]
+end
+
+func parse_func_def()
+  p_advance()
+  name = p_text()
+  p_advance()
+
+  !! Parameters
+  params = []
+  if p_type() == TK_PUNCT and p_sub() == PN_LPAREN
+    p_advance()
+    while p_type() != TK_PUNCT or p_sub() != PN_RPAREN
+      if p_type() == TK_PUNCT and p_sub() == PN_COMMA
+        p_advance()
+      end
+      if p_type() == TK_IDENT
+        push(params, p_text())
+        p_advance()
+      end
+    end
+    p_advance()
+  end
+
+  body = parse_block_until_end()
+  p_expect_kw("end")
+  return [ND_FUNC, name, params, body]
+end
+
+!! ---- Parse a full program ----
+func parse_program(tokens)
+  p_toks = tokens
+  p_pos = 0
+
+  stmts = []
+  p_skip_nl()
+  while p_type() != TK_EOF
+    push(stmts, parse_stmt())
+    p_skip_nl()
+  end
+  return [ND_PROGRAM, stmts]
+end
+
+!! ---- AST pretty printer ----
+func ast_print(node, depth)
+  indent = ""
+  i = 0
+  while i < depth
+    indent = indent + "  "
+    i = i + 1
+  end
+
+  ntype = node[0]
+
+  if ntype == ND_PROGRAM
+    show "{indent}PROGRAM"
+    stmts = node[1]
+    j = 0
+    while j < len(stmts)
+      ast_print(stmts[j], depth + 1)
+      j = j + 1
+    end
+    return
+  end
+
+  if ntype == ND_INT
+    show "{indent}INT({node[1]})"
+    return
+  end
+  if ntype == ND_STR
+    show "{indent}STR(\"{node[1]}\")"
+    return
+  end
+  if ntype == ND_BOOL
+    show "{indent}BOOL({node[1]})"
+    return
+  end
+  if ntype == ND_IDENT
+    show "{indent}IDENT({node[1]})"
+    return
+  end
+
+  if ntype == ND_BINARY
+    show "{indent}BINARY({node[1]})"
+    ast_print(node[2], depth + 1)
+    ast_print(node[3], depth + 1)
+    return
+  end
+  if ntype == ND_UNARY
+    show "{indent}UNARY({node[1]})"
+    ast_print(node[2], depth + 1)
+    return
+  end
+
+  if ntype == ND_CALL
+    show "{indent}CALL({node[1]}, {len(node[2])} args)"
+    args = node[2]
+    j = 0
+    while j < len(args)
+      ast_print(args[j], depth + 1)
+      j = j + 1
+    end
+    return
+  end
+
+  if ntype == ND_ASSIGN
+    show "{indent}ASSIGN({node[1]})"
+    ast_print(node[2], depth + 1)
+    return
+  end
+
+  if ntype == ND_SHOW
+    show "{indent}SHOW"
+    exprs = node[1]
+    j = 0
+    while j < len(exprs)
+      ast_print(exprs[j], depth + 1)
+      j = j + 1
+    end
+    return
+  end
+
+  if ntype == ND_IF
+    show "{indent}IF"
+    ast_print(node[1], depth + 1)
+    show "{indent}  THEN:"
+    stmts = node[2]
+    j = 0
+    while j < len(stmts)
+      ast_print(stmts[j], depth + 1)
+      j = j + 1
+    end
+    if len(node[3]) > 0
+      show "{indent}  ELSE:"
+      stmts = node[3]
+      j = 0
+      while j < len(stmts)
+        ast_print(stmts[j], depth + 1)
+        j = j + 1
+      end
+    end
+    return
+  end
+
+  if ntype == ND_WHILE
+    show "{indent}WHILE"
+    ast_print(node[1], depth + 1)
+    stmts = node[2]
+    j = 0
+    while j < len(stmts)
+      ast_print(stmts[j], depth + 1)
+      j = j + 1
+    end
+    return
+  end
+
+  if ntype == ND_FUNC
+    show "{indent}FUNC({node[1]}, params: {len(node[2])})"
+    stmts = node[3]
+    j = 0
+    while j < len(stmts)
+      ast_print(stmts[j], depth + 1)
+      j = j + 1
+    end
+    return
+  end
+
+  if ntype == ND_RETURN
+    show "{indent}RETURN"
+    ast_print(node[1], depth + 1)
+    return
+  end
+
+  show "{indent}NODE({ntype})"
+end

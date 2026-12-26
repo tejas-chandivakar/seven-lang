@@ -387,6 +387,9 @@ void declare_externals(SevenModule *mod) {
     FN(rt_arr_clear, "seven_arr_clear", v, 1, i8ptr);
     FN(rt_arr_shuffle, "seven_arr_shuffle", v, 1, i8ptr);
 
+    // Smart add (string concat or int add at runtime)
+    LLVMAddFunction(mod->module, "seven_smart_add", LLVMFunctionType(i64, (LLVMTypeRef[]){i64, i64}, 2, 0));
+
     // Math
     FN(rt_pow, "seven_pow", i64, 2, i64, i64);
     FN(rt_clamp, "seven_clamp", i64, 3, i64, i64, i64);

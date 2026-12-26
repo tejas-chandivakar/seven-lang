@@ -188,7 +188,7 @@
                 <div class="flex flex-wrap items-center justify-center gap-2 mb-8 fade-in">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-seven-500/20 bg-seven-500/5 text-seven-400 text-sm">
                         <span class="w-2 h-2 rounded-full bg-seven-400 animate-pulse"></span>
-                        v1.9 — Async Runtime, Package Manager, Debugger
+                        v2.0 — Self-Hosting, Generics, Async Threads, WASM
                     </div>
                     <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/10 bg-white/5 text-gray-400 text-xs font-mono">
                         <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
@@ -278,7 +278,7 @@
                         <svg class="w-6 h-6 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
                     </div>
                     <h3 class="text-lg font-semibold text-white mb-2">Self-Hosted Compiler</h3>
-                    <p class="text-gray-400 text-sm leading-relaxed">SEVEN compiles itself. Full 5-stage pipeline (lexer &rarr; parser &rarr; analyzer &rarr; IR &rarr; codegen) written in SEVEN with <code class="text-pink-300 font-mono text-xs">use</code> imports.</p>
+                    <p class="text-gray-400 text-sm leading-relaxed">SEVEN compiles itself. Lexer, recursive-descent parser, and x86-64 codegen all written in SEVEN. Full pipeline with <code class="text-pink-300 font-mono text-xs">use</code> module imports.</p>
                 </div>
                 <!-- Feature 4 -->
                 <div class="p-6 rounded-2xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] card-glow transition-all">
@@ -333,8 +333,8 @@
                     <div class="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center mb-4">
                         <svg class="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     </div>
-                    <h3 class="text-lg font-semibold text-white mb-2">Async Runtime + Package Manager</h3>
-                    <p class="text-gray-400 text-sm leading-relaxed"><code class="text-purple-300 font-mono text-xs">async func</code>/<code class="text-purple-300 font-mono text-xs">await</code> task scheduler. <code class="text-purple-300 font-mono text-xs">seven init</code>/<code class="text-purple-300 font-mono text-xs">seven install</code> package management. <code class="text-purple-300 font-mono text-xs">--debug</code> trace mode.</p>
+                    <h3 class="text-lg font-semibold text-white mb-2">Async Threads + Package Manager</h3>
+                    <p class="text-gray-400 text-sm leading-relaxed"><code class="text-purple-300 font-mono text-xs">async func</code>/<code class="text-purple-300 font-mono text-xs">await</code> with real OS threads. <code class="text-purple-300 font-mono text-xs">seven init</code>/<code class="text-purple-300 font-mono text-xs">seven install</code> package management. <code class="text-purple-300 font-mono text-xs">--debug</code> trace mode.</p>
                 </div>
             </div>
         </div>
@@ -418,6 +418,9 @@
                     <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="errorhandling">Error Handling</button>
                     <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="imports">Imports</button>
                     <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="testing">Testing</button>
+                    <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="generics">Generics</button>
+                    <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="asyncawait">Async</button>
+                    <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white border border-white/5 hover:border-white/10 transition" data-tab="ownership">Ownership</button>
                 </div>
                 <div class="code-block rounded-2xl border border-white/5 overflow-hidden">
                     <div id="tab-naturalmode" class="tab-content active">
@@ -588,6 +591,70 @@
 <span class="cm">!!   1 passed  0 failed</span>
 <span class="io">show</span> <span class="str">"All math tests passed!"</span></code></pre>
                     </div>
+                    <div id="tab-generics" class="tab-content">
+                        <div class="flex items-center gap-2 px-4 py-3 border-b border-white/5">
+                            <div class="flex gap-1.5"><div class="w-3 h-3 rounded-full bg-red-500/70"></div><div class="w-3 h-3 rounded-full bg-yellow-500/70"></div><div class="w-3 h-3 rounded-full bg-green-500/70"></div></div>
+                            <span class="text-xs text-gray-500 font-mono ml-2">generics.seven</span>
+                        </div>
+                        <pre class="px-5 py-4 text-sm font-mono leading-relaxed overflow-x-auto"><code><span class="cm">!! Generic container</span>
+<span class="kw">func</span> <span class="fn">map</span>&lt;<span class="op">T</span>&gt;(<span class="op">arr</span>, <span class="op">fn</span>)
+    <span class="op">result</span> = []
+    <span class="kw">each</span> <span class="op">arr</span> <span class="kw">as</span> <span class="op">item</span>
+        <span class="fn">push</span>(<span class="op">result</span>, <span class="fn">fn</span>(<span class="op">item</span>))
+    <span class="kw">end</span>
+    <span class="kw">return</span> <span class="op">result</span>
+<span class="kw">end</span>
+
+<span class="kw">func</span> <span class="fn">double</span>(<span class="op">x</span>)
+    <span class="kw">return</span> <span class="op">x</span> * <span class="num">2</span>
+<span class="kw">end</span>
+
+<span class="op">nums</span> = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>]
+<span class="op">doubled</span> = <span class="fn">map</span>&lt;<span class="op">int</span>&gt;(<span class="op">nums</span>, <span class="fn">double</span>)
+<span class="io">show</span> <span class="op">doubled</span>  <span class="cm">!! [2, 4, 6, 8]</span></code></pre>
+                    </div>
+                    <div id="tab-asyncawait" class="tab-content">
+                        <div class="flex items-center gap-2 px-4 py-3 border-b border-white/5">
+                            <div class="flex gap-1.5"><div class="w-3 h-3 rounded-full bg-red-500/70"></div><div class="w-3 h-3 rounded-full bg-yellow-500/70"></div><div class="w-3 h-3 rounded-full bg-green-500/70"></div></div>
+                            <span class="text-xs text-gray-500 font-mono ml-2">async_demo.seven</span>
+                        </div>
+                        <pre class="px-5 py-4 text-sm font-mono leading-relaxed overflow-x-auto"><code><span class="cm">!! Async with real OS threads</span>
+<span class="kw">async func</span> <span class="fn">fetch_data</span>(<span class="op">url</span>)
+    <span class="op">data</span> = <span class="fn">http_get</span>(<span class="op">url</span>)
+    <span class="kw">return</span> <span class="op">data</span>
+<span class="kw">end</span>
+
+<span class="cm">!! Run tasks concurrently</span>
+<span class="op">t1</span> = <span class="fn">fetch_data</span>(<span class="str">"https://api.example.com/a"</span>)
+<span class="op">t2</span> = <span class="fn">fetch_data</span>(<span class="str">"https://api.example.com/b"</span>)
+
+<span class="cm">!! Await results</span>
+<span class="op">a</span> = <span class="kw">await</span> <span class="op">t1</span>
+<span class="op">b</span> = <span class="kw">await</span> <span class="op">t2</span>
+<span class="io">show</span> <span class="str">"Done: "</span> + <span class="op">a</span> + <span class="str">" "</span> + <span class="op">b</span></code></pre>
+                    </div>
+                    <div id="tab-ownership" class="tab-content">
+                        <div class="flex items-center gap-2 px-4 py-3 border-b border-white/5">
+                            <div class="flex gap-1.5"><div class="w-3 h-3 rounded-full bg-red-500/70"></div><div class="w-3 h-3 rounded-full bg-yellow-500/70"></div><div class="w-3 h-3 rounded-full bg-green-500/70"></div></div>
+                            <span class="text-xs text-gray-500 font-mono ml-2">ownership.seven</span>
+                        </div>
+                        <pre class="px-5 py-4 text-sm font-mono leading-relaxed overflow-x-auto"><code><span class="cm">!! Ownership and borrowing</span>
+<span class="kw">own</span> <span class="op">data</span> = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]
+
+<span class="kw">func</span> <span class="fn">process</span>(<span class="kw">borrow</span> <span class="op">arr</span>)
+    <span class="io">show</span> <span class="str">"Length: "</span> + <span class="fn">len</span>(<span class="op">arr</span>)
+<span class="kw">end</span>
+
+<span class="fn">process</span>(<span class="op">data</span>)   <span class="cm">!! borrow — data still valid</span>
+<span class="io">show</span> <span class="op">data</span>        <span class="cm">!! OK: still owned</span>
+
+<span class="kw">func</span> <span class="fn">consume</span>(<span class="kw">move</span> <span class="op">arr</span>)
+    <span class="io">show</span> <span class="str">"Took: "</span> + <span class="fn">len</span>(<span class="op">arr</span>)
+<span class="kw">end</span>
+
+<span class="fn">consume</span>(<span class="op">data</span>)   <span class="cm">!! move — data transferred</span>
+<span class="cm">!! show data  — compile error: moved</span></code></pre>
+                    </div>
                 </div>
             </div>
             <div class="text-center mt-8">
@@ -642,31 +709,46 @@
                 <h2 class="text-3xl sm:text-4xl font-bold text-white mb-4">Developer Tools</h2>
                 <p class="text-gray-400 text-lg">Everything you need to write, debug, and optimize SEVEN code</p>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 max-w-6xl mx-auto">
-                <div class="text-center p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                    <div class="text-3xl mb-3">&#9654;</div>
-                    <h3 class="font-semibold text-white mb-1">REPL</h3>
-                    <p class="text-gray-500 text-sm">Interactive shell with history, undo, and block support</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 max-w-5xl mx-auto">
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#9654;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">REPL</h3>
+                    <p class="text-gray-500 text-xs">Interactive shell</p>
                 </div>
-                <div class="text-center p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                    <div class="text-3xl mb-3">&#9998;</div>
-                    <h3 class="font-semibold text-white mb-1">Formatter</h3>
-                    <p class="text-gray-500 text-sm">Auto-indent with CI-friendly <code class="text-gray-400 font-mono text-xs">--check</code> mode</p>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#10003;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Test Runner</h3>
+                    <p class="text-gray-500 text-xs">110 tests, assert-based</p>
                 </div>
-                <div class="text-center p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                    <div class="text-3xl mb-3">&#128270;</div>
-                    <h3 class="font-semibold text-white mb-1">Linter</h3>
-                    <p class="text-gray-500 text-sm">Block matching, style checks, unused variable detection</p>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#128196;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Doc Generator</h3>
+                    <p class="text-gray-500 text-xs"><code class="font-mono text-xs text-gray-400">seven doc</code></p>
                 </div>
-                <div class="text-center p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                    <div class="text-3xl mb-3">&#9201;</div>
-                    <h3 class="font-semibold text-white mb-1">Profiler</h3>
-                    <p class="text-gray-500 text-sm">Compile, assembly, and execution timing over N runs</p>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#128270;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Debugger</h3>
+                    <p class="text-gray-500 text-xs"><code class="font-mono text-xs text-gray-400">--debug</code> trace</p>
                 </div>
-                <div class="text-center p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                    <div class="text-3xl mb-3">&#10003;</div>
-                    <h3 class="font-semibold text-white mb-1">Test Runner</h3>
-                    <p class="text-gray-500 text-sm">Auto-discover tests, assert-based, colored pass/fail output</p>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#9998;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">LSP Server</h3>
+                    <p class="text-gray-500 text-xs">VS Code extension</p>
+                </div>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#128230;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Package Manager</h3>
+                    <p class="text-gray-500 text-xs"><code class="font-mono text-xs text-gray-400">seven init/install</code></p>
+                </div>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#9201;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Profiler</h3>
+                    <p class="text-gray-500 text-xs">Timing over N runs</p>
+                </div>
+                <div class="text-center p-5 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <div class="text-2xl mb-2">&#9881;</div>
+                    <h3 class="font-semibold text-white mb-1 text-sm">Formatter</h3>
+                    <p class="text-gray-500 text-xs">Auto-indent + check</p>
                 </div>
             </div>
         </div>

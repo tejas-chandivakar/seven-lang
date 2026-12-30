@@ -2294,6 +2294,9 @@ static void compile_func_def(SevenModule *mod) {
             lexer_next(mod->lex); // skip 'many'
             is_variadic = 1;
         }
+        // Skip ownership annotations (borrow/move) on parameters
+        if (lexer_peek(mod->lex)->type == TOK_BORROW || lexer_peek(mod->lex)->type == TOK_MOVE)
+            lexer_next(mod->lex);
         Token *p = lexer_next(mod->lex);
         params[param_count] = strdup(p->value);
         // Gradual typing: param: type
@@ -2323,6 +2326,8 @@ static void compile_func_def(SevenModule *mod) {
                 lexer_next(mod->lex);
                 is_variadic = 1;
             }
+            if (lexer_peek(mod->lex)->type == TOK_BORROW || lexer_peek(mod->lex)->type == TOK_MOVE)
+                lexer_next(mod->lex);
             p = lexer_next(mod->lex);
             params[param_count] = strdup(p->value);
             // Gradual typing: param: type
@@ -4577,6 +4582,7 @@ static void compile_statement(SevenModule *mod) {
             else mod->mode = 0;
             break;
         }
+        case TOK_OWN:     lexer_next(mod->lex); compile_assignment(mod); break;
         case TOK_SET:     lexer_next(mod->lex); compile_assignment(mod); break;
         case TOK_RETURN: {
             lexer_next(mod->lex);

@@ -1,0 +1,35 @@
+!! Static/gradual typing audit test
+
+!! Variable type annotations
+x: int = 42
+assert x == 42
+
+s: str = "hello"
+assert s == "hello"
+
+f: float = 3.14
+show f
+
+!! Dynamic typing (no annotation)
+d = 100
+assert d == 100
+
+!! Typed function parameters
+func add(a: int, b: int)
+    return a + b
+end
+
+result = add(10, 20)
+assert result == 30
+
+!! type() builtin
+ti = 42
+ts = "hi"
+tf = 3.14
+ta = [1,2]
+assert type(ti) == "int"
+assert type(ts) == "string"
+assert type(tf) == "float"
+assert type(ta) == "array"
+
+show "PASS"

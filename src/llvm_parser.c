@@ -597,6 +597,8 @@ static ASTNode *parse_func_def(Parser *p) {
                     advance(p);
                     n->func_def.is_variadic = 1;
                 }
+                if (check(p, TOK_BORROW) || check(p, TOK_MOVE))
+                    advance(p);
                 Token *pname = advance(p);
                 int pi = n->func_def.param_count;
                 n->func_def.params[pi].name = strdup(pname->value);

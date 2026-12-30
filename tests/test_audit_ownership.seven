@@ -1,0 +1,25 @@
+!! Ownership and borrow checker audit test
+
+!! own keyword — declares ownership of a value
+own data = [10, 20, 30]
+assert len(data) == 3
+
+!! borrow annotation in function params
+func read_arr(borrow arr)
+    assert len(arr) == 3
+end
+
+read_arr(data)
+
+!! move annotation in function params
+func take_arr(move arr)
+    assert len(arr) == 3
+end
+
+take_arr(data)
+
+!! Typed variables with ownership
+own name: str = "SEVEN"
+assert name == "SEVEN"
+
+show "PASS"

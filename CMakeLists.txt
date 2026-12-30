@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(seven VERSION 1.4.0 LANGUAGES C)
+project(seven VERSION 2.0.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 
@@ -16,6 +16,8 @@ add_executable(seven-llvm
     src/llvm_main.c
     src/llvm_lexer.c
     src/llvm_codegen.c
+    src/llvm_parser.c
+    src/llvm_ast_codegen.c
 )
 
 llvm_map_components_to_libnames(LLVM_LIBS

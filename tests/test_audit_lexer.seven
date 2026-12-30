@@ -1,0 +1,26 @@
+!! Regression test: single-quote + triple-quote strings (BUG-001, BUG-002)
+
+!! Single-quote strings
+s1 = 'hello'
+assert(s1 == "hello", "single quote string should equal double quote")
+
+s2 = 'world'
+show s2
+
+!! Triple-quote multi-line strings
+s3 = """
+line one
+line two
+"""
+show s3
+
+!! Escape in single quotes
+s4 = 'it\'s fine'
+show s4
+
+!! Empty strings
+s5 = ''
+s6 = ""
+assert(s5 == s6, "empty single and double quote strings should be equal")
+
+show "PASS: test_audit_lexer"

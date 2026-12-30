@@ -133,13 +133,34 @@ void lexer_tokenize(Lexer *lex) {
             continue;
         }
 
-        // String literal
-        if (src[i] == '"') {
+        // Triple-quote string: """..."""
+        if (src[i] == '"' && src[i+1] == '"' && src[i+2] == '"') {
+            i += 3; col += 3;
+            if (src[i] == '\n') { i++; line++; col = 1; }
+            else if (src[i] == '\r' && src[i+1] == '\n') { i += 2; line++; col = 1; }
+            char buf[8192];
+            int bi = 0;
+            while (src[i] && !(src[i] == '"' && src[i+1] == '"' && src[i+2] == '"')) {
+                if (src[i] == '\n') { buf[bi++] = '\n'; line++; col = 1; }
+                else if (src[i] == '\r') { /* skip CR */ }
+                else { buf[bi++] = src[i]; col++; }
+                i++;
+            }
+            while (bi > 0 && (buf[bi-1] == '\n' || buf[bi-1] == '\r')) bi--;
+            buf[bi] = '\0';
+            if (src[i] == '"') { i += 3; col += 3; }
+            lexer_add(lex, TOK_STRING, buf, line, col);
+            continue;
+        }
+
+        // String literal (double or single quote)
+        if (src[i] == '"' || src[i] == '\'') {
+            char quote = src[i];
             i++; col++;
             int start = i;
             char buf[4096];
             int bi = 0;
-            while (src[i] && src[i] != '"' && src[i] != '\n') {
+            while (src[i] && src[i] != quote && src[i] != '\n') {
                 if (src[i] == '\\' && src[i + 1]) {
                     i++;
                     switch (src[i]) {
@@ -147,6 +168,7 @@ void lexer_tokenize(Lexer *lex) {
                         case 't': buf[bi++] = '\t'; break;
                         case '\\': buf[bi++] = '\\'; break;
                         case '"': buf[bi++] = '"'; break;
+                        case '\'': buf[bi++] = '\''; break;
                         default: buf[bi++] = src[i]; break;
                     }
                 } else {
@@ -155,7 +177,7 @@ void lexer_tokenize(Lexer *lex) {
                 i++; col++;
             }
             buf[bi] = '\0';
-            if (src[i] == '"') { i++; col++; }
+            if (src[i] == quote) { i++; col++; }
             lexer_add(lex, TOK_STRING, buf, line, col);
             continue;
         }

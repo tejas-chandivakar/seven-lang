@@ -924,6 +924,22 @@ int64_t seven_smart_add(int64_t a, int64_t b) {
     return a + b;
 }
 
+// ---- Array membership: val in arr ----
+int64_t seven_arr_contains(int64_t *arr, int64_t val) {
+    if (!arr) return 0;
+    int64_t count = arr[0];
+    int is_str = is_string_heuristic(val);
+    for (int64_t i = 0; i < count; i++) {
+        int64_t elem = arr[2 + i];
+        if (elem == val) return 1;
+        if (is_str && is_string_heuristic(elem)) {
+            if (strcmp((const char*)(uintptr_t)val, (const char*)(uintptr_t)elem) == 0)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 // ---- Dynamic value length ----
 // Heuristic: determine if value is array/dict/string and return length
 int64_t seven_val_len(int64_t val) {

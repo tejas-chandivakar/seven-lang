@@ -30,7 +30,7 @@ static LLVMValueRef rt_arr_new, rt_arr_len, rt_arr_push, rt_arr_pop;
 static LLVMValueRef rt_arr_get, rt_arr_set, rt_arr_sort, rt_arr_reverse;
 static LLVMValueRef rt_arr_join, rt_arr_range, rt_arr_find, rt_arr_unique;
 static LLVMValueRef rt_arr_fill, rt_arr_slice, rt_arr_concat;
-static LLVMValueRef rt_arr_insert, rt_arr_remove;
+static LLVMValueRef rt_arr_insert, rt_arr_remove, rt_arr_contains;
 static LLVMValueRef rt_arr_step, rt_str_repeat, rt_arr_remove_ret, rt_arr_insert_ret;
 static LLVMValueRef rt_pow, rt_clamp, rt_sign, rt_gcd;
 static LLVMValueRef rt_sum, rt_avg, rt_abs_val;
@@ -380,6 +380,7 @@ void declare_externals(SevenModule *mod) {
     FN(rt_arr_concat, "seven_arr_concat", i8ptr, 2, i8ptr, i8ptr);
     FN(rt_arr_insert, "seven_arr_insert", v, 3, i8ptr, i64, i64);
     FN(rt_arr_remove, "seven_arr_remove", v, 2, i8ptr, i64);
+    FN(rt_arr_contains, "seven_arr_contains", i64, 2, i8ptr, i64);
     FN(rt_arr_step, "seven_arr_step", i8ptr, 2, i8ptr, i64);
     FN(rt_str_repeat, "seven_str_repeat", i8ptr, 2, i8ptr, i64);
     FN(rt_arr_remove_ret, "seven_arr_remove_ret", i64, 2, i8ptr, i64);
@@ -1599,6 +1600,18 @@ static LLVMValueRef compile_comparison(SevenModule *mod) {
         }
         LLVMValueRef cmp = LLVMBuildICmp(mod->builder, pred, left, right, "cmp");
         return LLVMBuildZExt(mod->builder, cmp, LLVMInt64TypeInContext(mod->ctx), "cmp_ext");
+    }
+
+    // "val in array" — membership test
+    if (t->type == TOK_IN) {
+        lexer_next(mod->lex);
+        LLVMValueRef right = compile_bitwise(mod);
+        LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
+        LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
+        LLVMValueRef arr = is_ptr_val(right) ? right : val_to_ptr(mod, right);
+        LLVMValueRef val = val_to_i64(mod, left);
+        return LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, (LLVMTypeRef[]){pt, i64}, 2, 0),
+            rt_arr_contains, (LLVMValueRef[]){arr, val}, 2, "in_arr");
     }
 
     // Natural infix: "s contains sub", "d has key", "s starts with p", "s ends with p"
@@ -3649,6 +3662,14 @@ static void compile_each(SevenModule *mod) {
     Token *var_tok = lexer_expect(mod->lex, TOK_IDENT);
     const char *var_name = var_tok->value;
 
+    // Dual-variable form: each arr as i, v (index + value)
+    const char *val_name = NULL;
+    if (lexer_peek(mod->lex)->type == TOK_COMMA) {
+        lexer_next(mod->lex); // skip ','
+        Token *val_tok = lexer_expect(mod->lex, TOK_IDENT);
+        val_name = val_tok->value;
+    }
+
     LLVMTypeRef i64 = LLVMInt64TypeInContext(mod->ctx);
     LLVMTypeRef pt = LLVMPointerTypeInContext(mod->ctx, 0);
 
@@ -3658,7 +3679,14 @@ static void compile_each(SevenModule *mod) {
     LLVMValueRef idx = LLVMBuildAlloca(mod->builder, i64, "each_i");
     LLVMBuildStore(mod->builder, LLVMConstInt(i64, 0, 0), idx);
 
-    VarInfo *elem_var = create_var(mod, var_name, 0);
+    VarInfo *idx_var = NULL;
+    VarInfo *elem_var;
+    if (val_name) {
+        idx_var = create_var(mod, var_name, 0);
+        elem_var = create_var(mod, val_name, 0);
+    } else {
+        elem_var = create_var(mod, var_name, 0);
+    }
 
     LLVMBasicBlockRef cond_bb = LLVMAppendBasicBlockInContext(mod->ctx, mod->current_func, "each_cond");
     LLVMBasicBlockRef body_bb = LLVMCreateBasicBlockInContext(mod->ctx, "each_body");
@@ -3682,6 +3710,7 @@ static void compile_each(SevenModule *mod) {
     LLVMPositionBuilderAtEnd(mod->builder, body_bb);
 
     LLVMValueRef cur_i = LLVMBuildLoad2(mod->builder, i64, idx, "ci");
+    if (idx_var) LLVMBuildStore(mod->builder, cur_i, idx_var->alloca);
     LLVMValueRef elem = LLVMBuildCall2(mod->builder, LLVMFunctionType(i64, (LLVMTypeRef[]){pt, i64}, 2, 0), rt_arr_get, (LLVMValueRef[]){arr_ptr, cur_i}, 2, "elem");
     LLVMBuildStore(mod->builder, elem, elem_var->alloca);
 
@@ -3762,7 +3791,7 @@ static void compile_nat_add(SevenModule *mod) {
 static void compile_nat_insert(SevenModule *mod) {
     LLVMValueRef val = compile_expr(mod);
     lexer_expect(mod->lex, TOK_AT);
-    LLVMValueRef idx = compile_expr(mod);
+    LLVMValueRef idx = compile_additive(mod);
     lexer_expect(mod->lex, TOK_IN);
     Token *arr_tok = lexer_expect(mod->lex, TOK_IDENT);
     VarInfo *v = find_var(mod, arr_tok->value);

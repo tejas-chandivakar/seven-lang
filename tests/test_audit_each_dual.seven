@@ -1,0 +1,16 @@
+!! Regression test: dual-variable each (BUG-004)
+
+!! each with index and value
+words = ["alpha", "beta", "gamma"]
+each words as i, w
+    show i
+    show w
+end
+
+!! Single-variable each still works
+nums = [10, 20, 30]
+each nums as n
+    show n
+end
+
+show "PASS: test_audit_each_dual"

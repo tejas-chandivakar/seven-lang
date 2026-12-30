@@ -41,6 +41,7 @@ char *seven_str_char_at(const char *s, int64_t idx);
 // Stored as int64_t* on heap
 int64_t *seven_arr_new(void);
 int64_t seven_arr_len(int64_t *arr);
+int64_t seven_arr_contains(int64_t *arr, int64_t val);
 int64_t *seven_arr_push(int64_t *arr, int64_t val);
 int64_t seven_arr_pop(int64_t *arr);
 int64_t seven_arr_get(int64_t *arr, int64_t idx);

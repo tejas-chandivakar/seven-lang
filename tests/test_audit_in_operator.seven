@@ -1,0 +1,29 @@
+!! Regression test: in operator (BUG-003, BUG-005)
+
+!! Integer membership
+nums = [1, 3, 5, 7, 9]
+if 5 in nums
+    show "5 found"
+end
+
+if 4 in nums
+    show "FAIL: 4 should not be found"
+end
+
+!! Variable in array
+x = 7
+if x in nums
+    show "x found"
+end
+
+!! String membership
+names = ["alice", "bob", "charlie"]
+if "bob" in names
+    show "bob found"
+end
+
+if "dave" in names
+    show "FAIL: dave should not be found"
+end
+
+show "PASS: test_audit_in_operator"

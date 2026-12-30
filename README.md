@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/tejas-chandivakar/seven-lang/actions"><img src="https://github.com/tejas-chandivakar/seven-lang/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/tejas-chandivakar/seven-lang/releases"><img src="https://img.shields.io/github/v/release/tejas-chandivakar/seven-lang?color=blue&label=release" alt="Release"></a>
+  <img src="https://img.shields.io/badge/version-2.0-blue" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/tejas-chandivakar/seven-lang" alt="License"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-brightgreen" alt="Platform">
   <img src="https://img.shields.io/badge/backend-LLVM-orange" alt="LLVM">

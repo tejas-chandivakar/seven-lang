@@ -78,14 +78,15 @@ echo   MSVC %MSVC_VER%, SDK %SDK_VER%
 
 REM ---- Find LLVM-C headers ----
 set "LLVM_INC="
-if exist "%~dp0build\llvm-include\llvm-c\Core.h" (
+if exist "%~dp0include\llvm-c\Core.h" (
+    set "LLVM_INC=%~dp0include"
+) else if exist "%~dp0build\llvm-include\llvm-c\Core.h" (
     set "LLVM_INC=%~dp0build\llvm-include"
+) else if exist "%LLVM_DIR%\include\llvm-c\Core.h" (
+    set "LLVM_INC=%LLVM_DIR%\include"
 ) else (
-    echo ERROR: LLVM-C headers not found in build\llvm-include\
-    echo   Run this from WSL first:
-    echo     mkdir -p build/llvm-include/llvm-c/Transforms build/llvm-include/llvm/Config
-    echo     cp /usr/include/llvm-c-*/llvm-c/*.h build/llvm-include/llvm-c/
-    echo     cp /usr/include/llvm-c-*/llvm-c/Transforms/*.h build/llvm-include/llvm-c/Transforms/
+    echo ERROR: LLVM-C headers not found
+    echo   Expected in: include\llvm-c\ or build\llvm-include\llvm-c\
     exit /b 1
 )
 

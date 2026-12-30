@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="site/logo.svg" alt="SEVEN" width="128" height="128">
+</p>
+
 <h1 align="center">SEVEN</h1>
 
 <p align="center">

@@ -1,46 +1,68 @@
-# SEVEN
+<h1 align="center">SEVEN</h1>
 
-> **Fast as Assembly. Simple as Python. Powered by LLVM.**
+<p align="center">
+  <strong>Fast as Assembly. Simple as Python. Powered by LLVM.</strong>
+</p>
 
-**S**peed · **E**asy · **V**ersatile · **E**fficient · **N**ative
+<p align="center">
+  <strong>S</strong>peed · <strong>E</strong>asy · <strong>V</strong>ersatile · <strong>E</strong>fficient · <strong>N</strong>ative
+</p>
 
-[Website](https://tejas-chandivakar.github.io/seven-lang/) · [Download](https://github.com/tejas-chandivakar/seven-lang/releases) · [Documentation](https://tejas-chandivakar.github.io/seven-lang/docs.html) · [Playground](https://tejas-chandivakar.github.io/seven-lang/playground.html)
+<p align="center">
+  <a href="https://github.com/tejas-chandivakar/seven-lang/actions"><img src="https://github.com/tejas-chandivakar/seven-lang/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/tejas-chandivakar/seven-lang/releases"><img src="https://img.shields.io/github/v/release/tejas-chandivakar/seven-lang?color=blue&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/tejas-chandivakar/seven-lang" alt="License"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-brightgreen" alt="Platform">
+  <img src="https://img.shields.io/badge/backend-LLVM-orange" alt="LLVM">
+  <img src="https://img.shields.io/badge/tests-114%20passing-success" alt="Tests">
+  <img src="https://img.shields.io/github/languages/code-size/tejas-chandivakar/seven-lang" alt="Code Size">
+  <img src="https://img.shields.io/github/last-commit/tejas-chandivakar/seven-lang" alt="Last Commit">
+</p>
+
+<p align="center">
+  <a href="https://tejas-chandivakar.github.io/seven-lang/">Website</a> ·
+  <a href="https://github.com/tejas-chandivakar/seven-lang/releases">Download</a> ·
+  <a href="https://tejas-chandivakar.github.io/seven-lang/docs.html">Docs</a> ·
+  <a href="https://tejas-chandivakar.github.io/seven-lang/playground.html">Playground</a>
+</p>
 
 ---
 
 ## What is SEVEN?
 
-SEVEN is a compiled, general-purpose programming language that compiles to native machine code through LLVM. It combines Python-level readability with C-level performance — no VM, no garbage collector, no runtime overhead.
+SEVEN is a compiled, general-purpose programming language that generates native machine code through LLVM. It combines Python-level readability with C-level performance — no VM, no garbage collector, no runtime overhead.
 
 ```
 !! hello.seven
 show "Hello, World!"
 
 name = ask "What is your name? "
-show "Welcome, " + name + "!"
+show "Welcome, {name}!"
 ```
 
 ```bash
 seven run hello.seven
 ```
 
-### Key Features
+---
 
-| Category | Features |
-|----------|----------|
-| **Compilation** | Dual pipeline: single-pass and multi-pass AST, LLVM backend, native x86-64 binaries, WebAssembly target, LLVM IR output, -O0 to -O3 optimization |
-| **Type System** | Gradual typing, generics (`func map<T>`), optional types (`int?`), `none`, Result types (`ok`/`err`), type aliases, interfaces |
-| **Data Types** | Integers, floats (IEEE 754), strings (interpolation: `"{name}"`), arrays, dictionaries, structs, enums, sets |
-| **OOP** | Classes with inheritance, constructors, methods, instance type tracking through returns |
-| **Control Flow** | if/elif/else, while, for, each, match/case with guards (`when`), try/catch, pipe (`\|>`) |
-| **Functions** | First-class functions, default parameters, variadic args, closures, async/await, lambdas |
+## Features
+
+| Category | Details |
+|----------|---------|
+| **Compilation** | Dual pipeline (single-pass + AST), LLVM backend, native x86-64, WebAssembly, `-O0` to `-O3` |
+| **Type System** | Gradual typing (`x: int = 42`), generics (`func map<T>`), optional types (`int?`), type aliases |
+| **Data Types** | Integers, floats (IEEE 754), strings (interpolation: `"{name}"`), arrays, dicts, structs, enums |
+| **OOP** | Classes, inheritance, constructors, methods, instance tracking |
+| **Control Flow** | `if`/`elif`/`else`, `while`, `repeat`, `each`, `match`/`case` with guards, `try`/`catch`, pipe (`\|>`) |
+| **Functions** | First-class, default params, variadic args, closures, lambdas |
 | **Modules** | `use` imports, C FFI (`extern`), package manager (`seven init` / `seven install`) |
-| **Standard Library** | 150+ built-in functions — math, string, array, dict, file I/O, JSON, OS, time, crypto, network, threading, collections |
-| **Ownership** | `own` / `borrow` / `move` semantics with borrow checker and use-after-move detection |
-| **Concurrency** | Real OS-thread async runtime (`async func`, `await`, `spawn`), mutexes |
-| **Tooling** | Test runner (`seven test`), doc generator (`seven doc`), debugger (`--debug`), LSP server, VS Code extension |
+| **Standard Library** | 150+ builtins — math, string, array, dict, file I/O, JSON, OS, time, crypto, networking |
+| **Memory** | `own` / `borrow` / `move` ownership annotations |
+| **Concurrency** | `async func` / `await` syntax (AST pipeline) |
+| **Tooling** | Test runner, debugger (`--debug`), LSP server, VS Code extension |
 | **Dual Syntax** | Hybrid mode (traditional) and Natural mode (English-like) |
-| **Self-hosted** | Lexer, parser, and codegen written in SEVEN (x86-64 NASM target) |
+| **Self-hosted** | Compiler written in SEVEN itself (lexer + parser + codegen) |
 
 ---
 
@@ -48,17 +70,11 @@ seven run hello.seven
 
 ### Windows (Installer)
 
-Download and run — includes the compiler + LLVM runtime, adds to PATH automatically:
+Download and run — includes the compiler + LLVM runtime:
 
 **[Download SEVEN v1.0.0 (Windows x64, 19 MB)](https://github.com/tejas-chandivakar/seven-lang/releases/download/v1.0.0/seven-setup-1.0.0-win64.exe)**
 
-Requires: Windows 10+ (64-bit), [LLVM](https://github.com/llvm/llvm-project/releases) pre-installed.
-
-### Linux / WSL
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/tejas-chandivakar/seven-lang/main/install.sh | sh
-```
+> Requires: Windows 10+ (64-bit), [LLVM 18+](https://github.com/llvm/llvm-project/releases) installed.
 
 ### Build from Source
 
@@ -66,28 +82,28 @@ curl -fsSL https://raw.githubusercontent.com/tejas-chandivakar/seven-lang/main/i
 git clone https://github.com/tejas-chandivakar/seven-lang.git
 cd seven-lang
 
-# Linux / macOS
-make
-
-# Windows (requires Clang + MSVC)
+# Windows (requires Clang + MSVC + LLVM)
 build.bat
+
+# Linux / macOS (CMake)
+mkdir build && cd build
+cmake .. && make
 ```
 
 ---
 
-## Usage
+## Quick Start
 
 ```bash
 seven run app.seven              # Compile and run
 seven build app.seven -o app     # Build native executable
 seven build app.seven --ast      # Use multi-pass AST pipeline
-seven build app.seven --emit-ir  # Print LLVM IR
+seven build app.seven --emit-ir  # Output LLVM IR
 seven build app.seven -O3        # Maximum optimization
-seven test tests/                # Run test suite
-seven doc src/                   # Generate documentation
+seven test                       # Run test suite
 seven init                       # Initialize package (seven.json)
-seven install                    # Install dependencies
-seven run app.seven --debug      # Run with debug trace
+seven install <pkg>              # Install a package
+seven run app.seven --debug      # Debug trace mode
 ```
 
 ---
@@ -102,21 +118,21 @@ x = 42
 name = "SEVEN"
 pi = 3.14159
 
-!! Static (declared)
-let count: int = 0
-let label: string = "hello"
-let ratio: float = 0.75
+!! Gradual typing (annotated)
+count: int = 0
+label: str = "hello"
+ratio: float = 0.75
 ```
 
 ### Functions
 
 ```
-func add(a: int, b: int) -> int
-    give back a + b
+func add(a: int, b: int)
+    return a + b
 end
 
 func greet(name, greeting = "Hello")
-    show greeting + ", " + name
+    show "{greeting}, {name}"
 end
 
 greet("World")
@@ -136,11 +152,11 @@ class Vector
     end
 
     method magnitude()
-        give back hypot(float(self.x), float(self.y))
+        return hypot(float(self.x), float(self.y))
     end
 end
 
-let v = new Vector(3, 4)
+v = new Vector(3, 4)
 show v.magnitude()           !! 5.0
 ```
 
@@ -184,24 +200,26 @@ catch
 end
 ```
 
-### JSON
+### Arrays and the `in` Operator
 
 ```
-data = json_parse("{\"name\": \"SEVEN\", \"version\": 1}")
-show json_stringify(data)
+fruits = ["apple", "banana", "cherry"]
+
+if "banana" in fruits
+    show "Found it!"
+end
+
+each fruits as index, fruit
+    show "{index}: {fruit}"
+end
 ```
 
-### File I/O
+### String Interpolation
 
 ```
-write "output.txt", "Hello, file!"
-content = read "output.txt"
-show content
-
-!! Extended
-show file_size("output.txt")
-file_copy("output.txt", "backup.txt")
-files = dir_list(".")
+name = "SEVEN"
+version = 2
+show "Welcome to {name} v{version}!"
 ```
 
 ### Natural Mode
@@ -209,7 +227,7 @@ files = dir_list(".")
 SEVEN supports an English-like syntax for readability:
 
 ```
-!! natural.seven (run with: seven run natural.seven --mode natural)
+!! Run with: seven run script.seven --mode natural
 
 create age as 25
 display "Age is: " followed by age
@@ -221,50 +239,24 @@ stop
 perform greet with "World"
 ```
 
-### Generics
+### Generics (AST pipeline)
 
 ```
-func identity<T>(x: T) -> T
+func identity<T>(x: T)
     return x
 end
-
-func map<T>(arr, fn)
-    result = []
-    each item in arr
-        push(result, fn(item))
-    end
-    return result
-end
 ```
 
-### Async / Await
+### Ownership Annotations
 
 ```
-async func fetch_data(url)
-    result = http_get(url)
-    return result
+own data = [1, 2, 3]
+
+func process(borrow arr)
+    show len(arr)
 end
 
-task = spawn fetch_data("https://api.example.com")
-data = await task
-show data
-```
-
-### Ownership
-
-```
-own x = [1, 2, 3]       !! x owns the value
-borrow y = x            !! y borrows (read-only)
-move z = x              !! ownership transfers to z
-!! x is now invalid — use-after-move detected by borrow checker
-```
-
-### String Interpolation
-
-```
-name = "SEVEN"
-version = 2
-show "Welcome to {name} v{version}!"
+process(data)
 ```
 
 ### Pipe Operator
@@ -276,36 +268,24 @@ result = [1, 2, 3, 4, 5]
     |> sum
 ```
 
-### Pattern Matching with Guards
-
-```
-match score
-    case x when x >= 90
-        show "A"
-    case x when x >= 80
-        show "B"
-    case x when x >= 70
-        show "C"
-    default
-        show "F"
-end
-```
-
 ---
 
-## Standard Library
+## Standard Library (150+ builtins)
 
-### Math (35+ functions)
+<details>
+<summary><strong>Math</strong> — 35+ functions</summary>
 
 `abs` `sqrt` `pow` `min` `max` `clamp` `gcd` `sign` `random` `sum` `avg`
 `sin` `cos` `tan` `asin` `acos` `atan` `atan2`
 `log` `log2` `log10` `exp` `pi` `euler`
 `hypot` `degrees` `radians` `fmod` `fmin` `fmax`
 `floor` `ceil` `round` `float` `int`
-`factorial` `fib` `is_prime` `lcm` `map_val`
+`factorial` `fib` `is_prime` `lcm`
 `inf` `nan_val` `is_nan` `is_inf`
+</details>
 
-### String (28+ functions)
+<details>
+<summary><strong>String</strong> — 28+ functions</summary>
 
 `len` `upper` `lower` `trim` `lstrip` `rstrip`
 `contains` `replace` `substr` `find` `count` `split` `join`
@@ -313,102 +293,48 @@ end
 `title` `capitalize` `str_reverse`
 `is_digit` `is_alpha` `is_space`
 `char_at` `ord` `chr`
-`str_match` `matches` `str_slice`
+</details>
 
-### Array (27+ functions)
+<details>
+<summary><strong>Array</strong> — 27+ functions</summary>
 
 `push` `pop` `insert` `remove` `sort` `reverse` `shuffle`
 `slice` `concat` `unique` `fill` `range` `step`
 `find` `index` `len` `join` `clear`
 `arr_min` `arr_max` `zip` `flat` `flatten`
 `every` `some` `arr_count`
+</details>
 
-### Dictionary
+<details>
+<summary><strong>Dictionary</strong></summary>
 
 `keys` `values` `has` `remove_key` `merge` `len`
 `map_new` `map_set` `map_get` `map_has` `map_keys`
-`map_from_arrays`
+</details>
 
-### Crypto (pure C, zero dependencies)
-
-`sha256` `md5` `base64_encode` `base64_decode` `hash`
-
-### Network
-
-`http_get` `http_post` `url_encode` `url_decode`
-
-### Collections
-
-`set_new` `set_add` `set_has` `set_remove` `set_size`
-`set_to_arr` `set_union` `set_intersect` `set_diff`
-
-### Process
-
-`exec_cmd`
-
-### Threading / Async
-
-`mutex_new` `mutex_lock` `mutex_unlock` `mutex_free`
-`async_spawn` `async_await` `async_run_all` `async_sleep`
-
-### File / OS
+<details>
+<summary><strong>File / OS</strong></summary>
 
 `read` `write` `append` `delete` `exists`
 `file_size` `file_copy` `file_rename`
 `dir_create` `dir_exists` `dir_list`
 `time` `clock` `sleep` `time_format`
 `env` `system` `cwd` `pid` `platform` `exit` `args`
+</details>
 
-### JSON
+<details>
+<summary><strong>JSON / Crypto / Network / Collections</strong></summary>
 
-`json_parse` `json_stringify`
+**JSON:** `json_parse` `json_stringify`
 
-### Type
+**Crypto:** `sha256` `md5` `base64_encode` `base64_decode` `hash`
 
-`type` `bool` `str` `int` `float` `number` `hex` `bin`
+**Network:** `http_get` `http_post` `url_encode` `url_decode`
 
-### Type Aliases
+**Collections:** `set_new` `set_add` `set_has` `set_remove` `set_size` `set_union` `set_intersect` `set_diff`
 
-```
-type Age = int
-type Name = string
-type Score = float
-```
-
-### Optional Types
-
-`none` `is_none` `is_some`
-
-```
-let x: int? = none
-if is_some(x)
-    show x
-end
-```
-
-### Result Type
-
-`ok` `err_result` `is_ok` `is_err` `unwrap` `unwrap_err`
-
-```
-func divide(a, b)
-    if b == 0
-        return err_result("division by zero")
-    end
-    return ok(a / b)
-end
-let r = divide(10, 2)
-show unwrap(r)      !! 5
-```
-
-### Interfaces
-
-```
-interface Printable
-    func to_string()
-    func display()
-end
-```
+**Type:** `type` `bool` `str` `int` `float` `number` `hex` `bin`
+</details>
 
 ---
 
@@ -422,34 +348,31 @@ end
 | Rust | 0.004s | 1250x faster |
 | C# .NET | 0.12s | 41x faster |
 | Node.js | 0.52s | 9.6x faster |
-| Perl | 1.75s | 2.8x faster |
 | Python | 5.0s | baseline |
 
-SEVEN compiles through LLVM with optimizations enabled by default.
+> SEVEN compiles through LLVM with `-O2` optimization by default.
 
 ---
 
-## Compiler Architecture
-
-SEVEN has two compilation pipelines:
+## Architecture
 
 ```
-Default Pipeline (single-pass):       AST Pipeline (--ast):
+Default Pipeline (single-pass):         AST Pipeline (--ast):
 
-Source (.seven)                        Source (.seven)
-     |                                      |
-   Lexer                                  Lexer
-     |                                      |
-   Codegen (token → IR)                  Parser → AST
-     |                                      |
-   LLVM IR                              Optimizer (constant folding)
-     |                                      |
-   Native x86-64 / WASM               AST Codegen → LLVM IR
-                                            |
-                                       Native x86-64 / WASM
+Source (.seven)                          Source (.seven)
+     │                                        │
+   Lexer (llvm_lexer.c)                     Lexer
+     │                                        │
+   Codegen (llvm_codegen.c)              Parser → AST (llvm_parser.c)
+     │                                        │
+   LLVM IR                              AST Codegen (llvm_ast_codegen.c)
+     │                                        │
+   Native x86-64 / WASM                   LLVM IR
+                                              │
+                                         Native x86-64 / WASM
 ```
 
-The compiler is written in C and links against LLVM-C. The runtime library (`llvm_runtime.c`) provides string management, array/dict operations, and all standard library functions. An arena allocator handles string memory with 1 MB bump-alloc blocks. The async runtime uses real OS threads (CreateThread on Windows, pthreads on POSIX).
+The compiler is written in C (~14,000 lines) and links against the LLVM-C API. The runtime library provides string management, array/dict operations, and all 150+ standard library functions. An arena allocator handles string memory with 1 MB bump-alloc blocks.
 
 ---
 
@@ -457,34 +380,46 @@ The compiler is written in C and links against LLVM-C. The runtime library (`llv
 
 ```
 seven-lang/
-├── src/           Compiler: lexer, parser, AST, codegen, runtime (C + LLVM-C)
-├── self/          Self-hosted compiler (lexer + parser + codegen in SEVEN)
-├── site/          Website and documentation
-├── tests/         Test suite (110 tests, 105 passing)
-├── examples/      Example programs
-├── installer/     Windows installer (Inno Setup)
-├── editor/        VS Code syntax highlighting + LSP extension
-├── docs/          Language specification
-├── tools/         Build tools and package manager
-└── .github/       CI/CD workflows
+├── src/             Compiler source (C + LLVM-C)
+│   ├── llvm_lexer.c/.h       Tokenizer
+│   ├── llvm_codegen.c/.h     Default pipeline codegen
+│   ├── llvm_parser.c         AST parser
+│   ├── llvm_ast.h            AST node definitions
+│   ├── llvm_ast_codegen.c    AST pipeline codegen
+│   ├── llvm_runtime.c/.h     Runtime library (150+ builtins)
+│   ├── llvm_main.c           CLI, test runner, REPL
+│   └── seven_lsp.c           LSP server
+├── self/            Self-hosted compiler (SEVEN-in-SEVEN)
+├── site/            Website (GitHub Pages)
+├── tests/           Test suite (115 tests)
+├── examples/        Example programs
+├── editor/          VS Code extension + LSP
+├── installer/       Windows installer (Inno Setup)
+├── docs/            Specification, audit reports
+└── .github/         CI/CD workflows
 ```
 
 ---
 
-## Documentation
+## Contributing
 
-- **[Language Reference](https://tejas-chandivakar.github.io/seven-lang/docs.html)** — Full documentation with examples
-- **[Playground](https://tejas-chandivakar.github.io/seven-lang/playground.html)** — Try SEVEN in the browser
-- **[Examples](https://tejas-chandivakar.github.io/seven-lang/examples.html)** — Annotated example programs
-- **[Syntax Guide](docs/syntax.md)** — Quick reference
-- **[Language Spec](docs/spec.md)** — Formal specification
+```bash
+git clone https://github.com/tejas-chandivakar/seven-lang.git
+cd seven-lang
+build.bat                    # Build the compiler
+seven test                   # Run all tests (115 tests, 114 passing)
+```
+
+Report bugs and feature requests via [Issues](https://github.com/tejas-chandivakar/seven-lang/issues).
 
 ---
 
 ## License
 
-MIT
+[MIT](LICENSE)
 
 ---
 
-Created by [Tejas Chandivakar](https://github.com/tejas-chandivakar)
+<p align="center">
+  Created by <a href="https://github.com/tejas-chandivakar">Tejas Chandivakar</a>
+</p>

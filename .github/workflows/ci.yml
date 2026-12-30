@@ -1,0 +1,25 @@
+name: CI — Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM
+        run: choco install llvm --version=18.1.8 -y
+        shell: cmd
+
+      - name: Build
+        run: build.bat
+        shell: cmd
+
+      - name: Run test suite
+        run: build\seven.exe test
+        shell: cmd

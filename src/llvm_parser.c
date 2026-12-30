@@ -553,8 +553,10 @@ static ASTNode *parse_each(Parser *p) {
     n->each_stmt.var_name = strdup(var->value);
     n->each_stmt.index_name = NULL;
     if (match(p, TOK_COMMA)) {
-        Token *idx = advance(p);
-        n->each_stmt.index_name = strdup(idx->value);
+        // each arr as idx, val — first is index, second is value
+        n->each_stmt.index_name = n->each_stmt.var_name;
+        Token *val_tok = advance(p);
+        n->each_stmt.var_name = strdup(val_tok->value);
     }
     skip_newlines(p);
     n->each_stmt.body = parse_block(p, TOK_END, TOK_DONE);

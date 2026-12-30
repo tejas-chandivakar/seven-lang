@@ -33,6 +33,11 @@
 #endif
 #include <math.h>
 #include <errno.h>
+#ifndef _WIN32
+#include <fcntl.h>
+#endif
+
+static int safe_read_check(const void *ptr, size_t len);
 
 // ---- Arena allocator ----
 // Bump allocator for strings — avoids per-allocation free overhead.
@@ -122,8 +127,7 @@ char *seven_str_from_int(int64_t n) {
 
 char *seven_val_to_str(int64_t val) {
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+        if (safe_read_check((void*)(uintptr_t)val, 1)) {
             const char *s = (const char *)(uintptr_t)val;
             int ok = 1;
             for (int i = 0; i < 4 && s[i] != '\0'; i++) {
@@ -132,9 +136,6 @@ char *seven_val_to_str(int64_t val) {
             }
             if (ok && s[0] != '\0') return (char *)(uintptr_t)val;
         }
-#else
-        return (char *)(uintptr_t)val;
-#endif
     }
     return seven_str_from_int(val);
 }
@@ -408,9 +409,8 @@ char *seven_arr_join(int64_t *arr, const char *sep) {
         int64_t val = arr[2 + i];
         // Heuristic: looks like a valid string pointer?
         int is_string = 0;
-#ifdef _WIN32
         if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF &&
-            !IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+            safe_read_check((void*)(uintptr_t)val, 1)) {
             const char *s = (const char *)(uintptr_t)val;
             is_string = 1;
             for (int k = 0; k < 4 && s[k] != '\0'; k++) {
@@ -421,7 +421,6 @@ char *seven_arr_join(int64_t *arr, const char *sep) {
                 }
             }
         }
-#endif
         if (is_string) {
             pos += snprintf(buf + pos, sizeof(buf) - pos, "%s", (const char *)(uintptr_t)val);
         } else {
@@ -802,8 +801,7 @@ void seven_show_raw(const char *s) {
 void seven_show_raw_val(int64_t val) {
     // Same heuristic as seven_show_val but without a trailing newline
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+        if (safe_read_check((void*)(uintptr_t)val, 1)) {
             const char *s = (const char *)(uintptr_t)val;
             int looks_like_string = 1;
             for (int i = 0; i < 4 && s[i] != '\0'; i++) {
@@ -812,7 +810,6 @@ void seven_show_raw_val(int64_t val) {
             }
             if (looks_like_string && s[0] != '\0') { printf("%s", s); return; }
         }
-#endif
     }
     printf("%" PRId64, val);
 }
@@ -863,10 +860,8 @@ double seven_str_to_float(const char *s) { return s ? atof(s) : 0.0; }
 void seven_show_val(int64_t val) {
     // Heuristic: if value looks like a valid heap pointer (> 0x10000), try as string
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)val, 1)) {
+        if (safe_read_check((void*)(uintptr_t)val, 1)) {
             const char *s = (const char *)(uintptr_t)val;
-            // Check first few bytes look like printable ASCII or UTF-8
             int looks_like_string = 1;
             for (int i = 0; i < 4 && s[i] != '\0'; i++) {
                 unsigned char c = (unsigned char)s[i];
@@ -880,17 +875,26 @@ void seven_show_val(int64_t val) {
                 return;
             }
         }
-#endif
     }
     printf("%" PRId64 "\n", val);
 }
 
 // ---- Smart add: string concat if both args look like strings, else int add ----
+static int safe_read_check(const void *ptr, size_t len) {
+#ifdef _WIN32
+    return !IsBadReadPtr(ptr, len);
+#else
+    // Portable: attempt write to /dev/null; EFAULT means bad pointer
+    static int devnull_fd = -2;
+    if (devnull_fd == -2) devnull_fd = open("/dev/null", 1); // O_WRONLY
+    if (devnull_fd < 0) return 1; // fallback: assume readable
+    return write(devnull_fd, ptr, len) >= 0 || errno != EFAULT;
+#endif
+}
+
 static int is_string_heuristic(int64_t val) {
     if (val <= 0x10000 || val >= (int64_t)0x7FFFFFFFFFFF) return 0;
-#ifdef _WIN32
-    if (IsBadReadPtr((void*)(uintptr_t)val, 1)) return 0;
-#endif
+    if (!safe_read_check((void*)(uintptr_t)val, 1)) return 0;
     const char *s = (const char *)(uintptr_t)val;
     for (int i = 0; i < 4 && s[i] != '\0'; i++) {
         unsigned char c = (unsigned char)s[i];
@@ -945,9 +949,7 @@ int64_t seven_arr_contains(int64_t *arr, int64_t val) {
 int64_t seven_val_len(int64_t val) {
     if (val == 0) return 0;
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)val, 16)) {
-#endif
+        if (safe_read_check((void*)(uintptr_t)val, 16)) {
             int64_t *arr = (int64_t *)(uintptr_t)val;
             int64_t count = arr[0];
             int64_t cap = arr[1];
@@ -955,9 +957,7 @@ int64_t seven_val_len(int64_t val) {
                 return count;
             }
             return seven_str_len((const char *)(uintptr_t)val);
-#ifdef _WIN32
         }
-#endif
     }
     return 0;
 }
@@ -971,18 +971,12 @@ static int is_likely_ptr(int64_t val) {
 int64_t seven_val_eq(int64_t a, int64_t b) {
     if (a == b) return 1;
     if (is_likely_ptr(a) && is_likely_ptr(b)) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)a, 1) && !IsBadReadPtr((void*)(uintptr_t)b, 1)) {
+        if (safe_read_check((void*)(uintptr_t)a, 1) && safe_read_check((void*)(uintptr_t)b, 1)) {
             const char *sa = (const char *)(uintptr_t)a;
             const char *sb = (const char *)(uintptr_t)b;
             if (sa[0] != '\0' && sb[0] != '\0')
                 return strcmp(sa, sb) == 0 ? 1 : 0;
         }
-#else
-        const char *sa = (const char *)(uintptr_t)a;
-        const char *sb = (const char *)(uintptr_t)b;
-        return strcmp(sa, sb) == 0 ? 1 : 0;
-#endif
     }
     return 0;
 }
@@ -1274,9 +1268,7 @@ static void json_append(char **buf, int *len, int *cap, const char *s) {
 static int is_json_string_ptr(int64_t val) {
     if (val <= 0x10000) return 0;
     if (val >= (int64_t)0x7FFFFFFFFFFF) return 0;
-#ifdef _WIN32
-    if (IsBadReadPtr((void*)(uintptr_t)val, 8)) return 0;
-#endif
+    if (!safe_read_check((void*)(uintptr_t)val, 8)) return 0;
     int64_t *arr = (int64_t *)(uintptr_t)val;
     int64_t a = arr[0], b = arr[1];
     if (a >= 0 && a <= 1000000 && b >= a && b <= 10000000) return 0;
@@ -1293,16 +1285,12 @@ static void json_stringify_val(int64_t val, char **buf, int *len, int *cap);
 static void json_stringify_val(int64_t val, char **buf, int *len, int *cap) {
     if (val == 0) { json_append(buf, len, cap, "null"); return; }
     if (val > 0x10000 && val < (int64_t)0x7FFFFFFFFFFF) {
-#ifdef _WIN32
-        if (!IsBadReadPtr((void*)(uintptr_t)val, 16)) {
-#endif
+        if (safe_read_check((void*)(uintptr_t)val, 16)) {
             int64_t *arr = (int64_t *)(uintptr_t)val;
             int64_t count = arr[0], acap = arr[1];
             if (count >= 0 && count <= 1000000 && acap >= count && acap <= 10000000) {
                 if (count > 0 && (arr[2] > 0x10000) &&
-#ifdef _WIN32
-                    !IsBadReadPtr((void*)(uintptr_t)arr[2], 1) &&
-#endif
+                    safe_read_check((void*)(uintptr_t)arr[2], 1) &&
                     is_json_string_ptr(arr[2])) {
                     json_append(buf, len, cap, "{");
                     for (int64_t i = 0; i < count; i++) {
@@ -1336,9 +1324,7 @@ static void json_stringify_val(int64_t val, char **buf, int *len, int *cap) {
                 json_append(buf, len, cap, "\"");
                 return;
             }
-#ifdef _WIN32
         }
-#endif
     }
     char num[32];
     snprintf(num, sizeof(num), "%" PRId64, val);

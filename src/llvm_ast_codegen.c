@@ -219,8 +219,11 @@ static LLVMValueRef ast_compile_expr(SevenModule *mod, ASTNode *node) {
                     LLVMValueRef res = call_rt2(mod, "seven_str_concat", lp, rp, pt, pt, pt, "cat");
                     return ptr_to_val(mod, res);
                 }
-                case OP_IN: return call_rt2(mod, "seven_arr_find", left, right,
-                    LLVMInt64Type(), LLVMInt64Type(), LLVMInt64Type(), "in_r");
+                case OP_IN: {
+                    LLVMTypeRef pt = LLVMPointerType(LLVMInt8Type(), 0);
+                    LLVMValueRef rp = val_to_ptr(mod, right);
+                    return call_rt2(mod, "seven_arr_contains", rp, left, pt, LLVMInt64Type(), LLVMInt64Type(), "in_r");
+                }
                 default: return left;
             }
         }

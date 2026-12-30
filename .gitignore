@@ -18,3 +18,14 @@ program1.asm
 testout.txt
 self/output*
 compiler.asm
+
+# Test byproducts
+tests/*.html
+tests/*.wasm
+tests/bench_cs/bin/
+tests/bench_cs/obj/
+tests/bench_llvm
+
+# Misc
+*.ll
+test_results.txt
